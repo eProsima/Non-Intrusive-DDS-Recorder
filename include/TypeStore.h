@@ -12,6 +12,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include <fastdds/dds/xtypes/dynamic_types/DynamicType.hpp>
 
@@ -34,8 +35,9 @@ class eProsimaLog;
  * \brief The data types the recorder knows, indexed by type name.
  *
  * The RTPS traffic carries no type description the recorder can use, so the only source is the
- * IDL file given with '-idl'. The whole file is parsed once at start up and every type declared
- * in it is kept here; a topic whose type name is not among them is recorded without a data type.
+ * IDL files and directories given with '-idl'. They are parsed once at start up and every type
+ * declared in them is kept here; a topic whose type name is not among them is recorded without a
+ * data type.
  *
  * The types are Fast DDS \c DynamicType instances. Fast DDS is used purely as a local type model,
  * CDR decoder and XTypes generator: the recorder never joins a DDS domain and never reads a
@@ -56,23 +58,32 @@ public:
             eProsimaLog& log);
 
     /**
-     * \brief Parses an IDL file and keeps every type declared in it.
+     * \brief Parses IDL files and directories, and keeps every type declared in them.
      *
+     * A directory loads every IDL file (\c .idl extension) under it, however deep, in path order.
+     * Only Fast DDS Pro can load a directory: the public Fast DDS takes every path as a single IDL
+     * file, so a directory fails to load and is logged like any other path that cannot be loaded.
      * Structures, unions, enumerations and aliases are all taken, so a type that is only reachable
-     * through an alias resolves like any other. Parsing is all or nothing: when the file does not
-     * parse the store is left empty.
+     * through an alias resolves like any other.
      *
-     * \param idl_file Path to the IDL file.
-     * \return True value is returned when the file parsed and declared at least one type.
+     * Loading follows the same rules as the DDS Pipe tools (Fast DDS Spy, DDS Recorder): it is best
+     * effort, so a path or a type that cannot be loaded is logged as an error and the rest are still
+     * loaded. A type name keeps its first definition, so the order of the paths decides, and a
+     * different definition of it found later is logged and left out.
+     *
+     * \param idl_paths Paths to the IDL files and directories, in the order they are loaded.
+     * \param include_paths Directories searched, in order, for the files the IDL files include.
+     * \return True value is returned when at least one type was loaded.
      */
     bool load(
-            const std::string& idl_file);
+            const std::vector<std::string>& idl_paths,
+            const std::vector<std::string>& include_paths = {});
 
     /**
      * \brief Looks a data type up by its name.
      *
      * \param type_name Name of the DDS Topic data type, as announced in the discovery traffic.
-     * \return The data type, or a nil reference when the IDL file did not declare it.
+     * \return The data type, or a nil reference when no IDL file declared it.
      */
     eprosima::fastdds::dds::DynamicType::_ref_type find(
             const std::string& type_name) const;
@@ -113,7 +124,7 @@ public:
     bool is_keyed(
             const std::string& type_name) const;
 
-    /// Number of types the IDL file declared.
+    /// Number of types the IDL files declared.
     size_t size() const;
 
 private:
