@@ -32,9 +32,8 @@ The application works in four stages:
    that topic carries.
 
 #. **Type resolution.**
-   The data type schema is taken from the :term:`IDL` file given with ``-idl``.
-   When the DDS implementation under study does not publish that information, an :term:`IDL` file supplied with the
-   ``-idl`` argument is used instead.
+   The data type schema is taken from the :term:`IDL` files and directories given with ``-idl``, which are the only
+   source of data types.
 
 #. **Sample storage.**
    With the schema known, |eddsrecorder| creates one SQL table per topic and decodes every user sample in the capture
