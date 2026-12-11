@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
+#include <vector>
+
 using namespace std;
 using namespace eprosima;
 
@@ -38,7 +41,8 @@ void printHelp()
     /*      12345678901234567890123456789012345678901234567890123456789012345678901234567890*/
     printf("ni_ddsrecorder usage: ni_ddsrecorder [<pcapFile>]\n");
     printf("                                     [-db <database>]\n");
-    printf("                                     [-idl <idlfile>]\n");
+    printf("                                     [-idl <idlpath>]...\n");
+    printf("                                     [-idl-include <directory>]...\n");
     printf("                                     [-queryable]\n");
     if (McapRecorder::is_supported())
     {
@@ -48,10 +52,16 @@ void printHelp()
     printf("Options:\n");
     printf("    <pcapFile>: The sniffer file to process (PCAP format required)\n");
     printf("    -db <database>: Database file to store the DDS traffic (Default: dump.db)\n");
-    printf("    -idl <idlfile>: An IDL file containing the description of the used types.\n");
+    printf("    -idl <idlpath>: An IDL file, or a directory whose .idl files are all loaded,\n");
+    printf("              describing the used types. Repeat it to give several; a type\n");
+    printf("              keeps the definition of the first path that declares it.\n");
+    printf("              Directories need Fast DDS Pro: the public Fast DDS reports them\n");
+    printf("              as an error and loads nothing from them.\n");
     printf("              It is the only source of data types, and it is needed only to fill\n");
     printf("              the idl column of the Types table: the samples themselves are\n");
     printf("              recorded as CDR whether the type is known or not.\n");
+    printf("    -idl-include <directory>: A directory where the files the IDL files include\n");
+    printf("              are searched for. Repeat it to give several, searched in order.\n");
     printf("    -queryable: Also store each sample in a table of its own DDS Topic, with one\n");
     printf("              column per data type member. Needs -idl to know the data types; the\n");
     printf("              DDS Record & Replay tables are written either way. DataTables says\n");
@@ -76,7 +86,8 @@ int main(
     int returnedValue{EXIT_ERROR};
     string filename;
     string db{"dump.db"};
-    string idlfile;
+    vector<string> idl_paths;
+    vector<string> idl_include_paths;
     bool queryable_mode{false};
     string mcap_file;
     bool db_given{false};
@@ -128,7 +139,19 @@ int main(
         {
             if (i + 1 < argc)
             {
-                idlfile = argv[++i];
+                idl_paths.push_back(argv[++i]);
+            }
+            else
+            {
+                printHelp();
+                return EXIT_USAGE;
+            }
+        }
+        else if (strcmp(argv[i], "-idl-include") == 0)
+        {
+            if (i + 1 < argc)
+            {
+                idl_include_paths.push_back(argv[++i]);
             }
             else
             {
@@ -149,6 +172,13 @@ int main(
         return EXIT_USAGE;
     }
 
+    /* Include paths only serve the IDL files, so giving them alone is a mistake worth reporting. */
+    if (!idl_include_paths.empty() && idl_paths.empty())
+    {
+        printf("Error: -idl-include needs at least one -idl to be of any use.\n");
+        return EXIT_USAGE;
+    }
+
     /* The MCAP output replaces the database, so asking for both is a contradiction. */
     if (db_given && !mcap_file.empty())
     {
@@ -166,18 +196,20 @@ int main(
             log->setVerbosity(eProsimaLog::EPROSIMA_INFO_VERBOSITY_LEVEL);
 
             /*
-             * The IDL file is parsed once, before any packet is read, because a type may be
-             * announced by several endpoints and the file is the only place it can come from.
-             * A file that does not parse is fatal: the user asked for the types to be described
-             * and silently recording without them would hide the mistake.
+             * The IDL paths are parsed once, before any packet is read, because a type may be
+             * announced by several endpoints and the IDL is the only place it can come from.
+             * Loading is best effort, as in the DDS Pipe tools: a path or a type that cannot be
+             * loaded is logged as an error and the rest are still used. Loading nothing at all is
+             * fatal: the user asked for the types to be described and silently recording without
+             * any of them would hide the mistake.
              */
-            if (!idlfile.empty())
+            if (!idl_paths.empty())
             {
                 type_store = new TypeStore(*log);
 
-                if (!type_store->load(idlfile))
+                if (!type_store->load(idl_paths, idl_include_paths))
                 {
-                    printf("Error parsing the IDL file %s\n", idlfile.c_str());
+                    printf("Error parsing the IDL files: no data type could be loaded\n");
                     delete type_store;
                     delete log;
                     return EXIT_ERROR;
