@@ -37,7 +37,7 @@ This section describes the operating systems supported by |eddsrecorder|.
           Windows 11 64-bit
 
 For more information about how to install |eddsrecorder|, read the
-:ref:`Installation Manual <installation_manual_requirements>`.
+:ref:`Installation Manual <installation_manual_linux_binaries>`.
 
 If you are interested in supporting other operating systems, please
 `contact us <mailto:info@eprosima.com?subject=DDS%20Recorder%20Platform%20Request>`__.

@@ -9,59 +9,57 @@ eProsima Non-Intrusive DDS Recorder Documentation
   :alt: eProsima
   :target: http://www.eprosima.com/
 
-*eProsima Non-Intrusive DDS Recorder* is a tool that records all the DDS traffic in a network using a non-intrusive
-mechanism, allowing a user to test, analyze or log a DDS distributed system without adding any new DDS participant or
-service.
-Because no entity is added to the network, the recorded data reflects the real behavior and timing of the system under
-study.
+*eProsima Non-Intrusive DDS Recorder* records the DDS traffic of a network without taking part in it, so you can test,
+analyze or log a DDS distributed system without adding any participant or service to it.
+Since nothing is added to the network, the recording shows the real behavior and timing of the system.
 
 *eProsima Non-Intrusive DDS Recorder* sniffs the DDS wire protocol (RTPS) instead of subscribing to the topics of
 interest.
-It dissects the protocol, builds a complete database of all the DDS entities (Participants, Publishers, Subscribers and
-Topics), the data types and all the exchanged messages, and stores the result in a `SQLite <https://www.sqlite.org/>`_
-database that can be inspected with any standard SQL client.
+It dissects the protocol, works out which DataWriters and DataReaders exist and which topics and data types they use,
+and stores every exchanged sample in a `SQLite <https://www.sqlite.org/>`_ database that any standard SQL client can
+open.
 
 ##################
 Commercial support
 ##################
 
-Looking for commercial support? Write us to info@eprosima.com
+Looking for commercial support? Write to us at info@eprosima.com.
 
-Find more about us at `eProsima's webpage <https://eprosima.com/>`__.
+Find out more about us at `eProsima's webpage <https://eprosima.com/>`__.
 
 ########
 Overview
 ########
 
-*eProsima Non-Intrusive DDS Recorder* does not record raw network data: it builds a message table for each DDS Topic,
-with the same fields as the corresponding DDS Topic data type.
-The application provides the following features:
+The application has three main features:
 
 * **Non-intrusive capture**.
-  Traffic is taken from a packet capture (:term:`PCAP`) file produced by a network sniffer, so no DDS entity is created
-  and the observed system is not modified in any way.
-  In order to capture all the traffic in a network, the switch debug port should be sniffed; otherwise only the traffic
-  directed to the node where the sniffer runs is obtained.
+  The traffic comes from a packet capture (:term:`PCAP`) file produced by a network sniffer, so no DDS entity is
+  created and the observed system is left untouched.
+  To capture all the traffic in a network, sniff the switch debug port; anywhere else you only get the traffic
+  addressed to the node where the sniffer runs.
 
 * **Automatic entity discovery**.
-  DDS uses an automatic discovery process to announce all the DDS entities in a network.
-  *eProsima Non-Intrusive DDS Recorder* analyzes the discovery traffic to learn which topics exist and which
-  DataWriters and DataReaders serve them, so every sample it captures can be attributed to a topic.
-  Supply an :term:`IDL` file with the type definitions to have the samples deserialized into columns as well.
+  DDS announces its entities through an automatic discovery process.
+  *eProsima Non-Intrusive DDS Recorder* reads that discovery traffic to learn which topics exist and which
+  DataWriters and DataReaders serve them, so every captured sample can be attributed to a topic.
 
-* **Human readable output**.
-  The RTPS messages are translated into a human readable format and stored in a :term:`SQLite` database.
-  Both the discovery information and the user data are available as regular SQL tables, so the recorded session can be
-  queried, filtered and post-processed with any tool able to read a SQLite file.
+* **SQL output**.
+  Every sample is stored in a :term:`SQLite` database in the format of *eProsima DDS Record & Replay*, so a recording
+  can be opened with the *eProsima DDS Monitor* and replayed.
+  Supply an :term:`IDL` file with the type definitions and ask for ``-queryable``, and each topic also gets a table
+  with one column per member of its data type, ready to be queried, filtered and post-processed with any tool that
+  reads SQLite.
+  The same recording can be written as an :term:`MCAP` file instead.
 
 .. note::
 
-    This release requires an external sniffer, such as *Wireshark*, to save the network traffic into a standard packet
+    This release needs an external sniffer, such as *Wireshark*, to save the network traffic into a standard packet
     capture file.
     Future releases will include a built-in sniffer to process the network packets in real time.
 
-A recording session therefore has three steps: capture the traffic with a sniffer, run the application on the
-resulting file, and query the database it produces.
+A recording session has three steps: capture the traffic with a sniffer, run the application on the resulting file,
+and query the database it produces.
 
 .. code-block:: bash
 
@@ -78,25 +76,24 @@ resulting file, and query the database it produces.
 Contributing to the documentation
 #################################
 
-*Non-Intrusive DDS Recorder Documentation* is an open source project, and as such all contributions, both in the form of
-feedback and content generation, are most welcomed.
-To make such contributions, please refer to the
-`Contribution Guidelines <https://github.com/eProsima/all-docs/blob/master/CONTRIBUTING.md>`_ hosted in our GitHub
+*Non-Intrusive DDS Recorder Documentation* is an open source project, and contributions are welcome, whether they are
+feedback or new content.
+To contribute, please follow the
+`Contribution Guidelines <https://github.com/eProsima/all-docs/blob/master/CONTRIBUTING.md>`_ in our GitHub
 repository.
 
 ##############################
 Structure of the documentation
 ##############################
 
-This documentation is organized into the sections below.
-
-* :ref:`Installation Manual <installation_manual_requirements>`: requirements and installation instructions for
-  Windows and Linux.
+* :ref:`Installation Manual <installation_manual_linux_binaries>`: how to install the binary packages on Linux and
+  Windows, how to build from sources, and the CMake options.
 * :ref:`User Manual <user_manual_introduction>`: how the tool works, when to use it, how to obtain a usable capture,
-  the command line reference, the structure of the generated database, the supported data types, a collection of SQL
+  the command line reference, the structure of the generated database and MCAP file, the supported data types, SQL
   recipes to analyze a recorded session, and the limitations of the current release.
-* :ref:`Release Notes <notes>`: supported platforms, databases, DDS implementations and capture formats.
-* :ref:`Glossary <glossary>`: the nomenclature used throughout this documentation.
+* :ref:`Release Notes <notes>`: what changed in each version, and the supported platforms, databases, DDS
+  implementations and capture formats.
+* :ref:`Glossary <glossary>`: the terms used throughout this documentation.
 
-New users are advised to start with :ref:`user_manual_introduction`, which explains what the application records and
-links to the rest of the User Manual in reading order.
+If you are new to the tool, start with :ref:`user_manual_introduction`, which explains what the application records
+and links to the rest of the User Manual in reading order.

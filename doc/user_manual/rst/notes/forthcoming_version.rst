@@ -17,14 +17,13 @@ This release adds support for capture files whose link layer is not Ethernet:
 The link layer of the capture file is now inspected when the file is opened, and a capture using an unsupported link
 layer is reported instead of being processed as if it contained no RTPS traffic.
 
-This release changes the database schema a recording uses by default.
-
-The *eProsima DDS Record & Replay* schema is now the **default**, and is written whatever the arguments.
+The database schema has changed.
+A recording now always contains the *eProsima DDS Record & Replay* schema, whatever the arguments.
 Each sample is stored as its raw CDR payload, so no data type is required at all: a topic for which no IDL file was
 supplied is recorded like any other.
 See :ref:`user_manual_monitor_schema`.
 
-``-queryable`` no longer selects a different schema, it **adds** to that one.
+``-queryable`` no longer selects a different schema; it adds tables to that one.
 It keeps the *DDS Record & Replay* tables, so a recording made with it can still be replayed, and puts beside them:
 
 * One table per DDS Topic, with one column per data type member, keyed on ``(writer_guid, sequence_number)`` so each
@@ -40,14 +39,14 @@ See :ref:`user_manual_database_structure`.
 A sample seen twice, because it traveled both as multicast and as unicast or because the writer repaired it, was
 previously counted as a duplicate and discarded; it is now a row of its own.
 
-Support for **TypeCode has been removed**.
+Support for TypeCode has been removed.
 The vendor specific TypeCode parameter of the endpoint announcements is no longer read, and the data types now come
 from the file given with ``-idl``, which is the only source.
 A capture recorded without one is still complete: it simply carries no type description and gets no per-topic table.
 
-The **exit status is now meaningful**.
-Previously the same non-zero value was returned after a successful run and after a failure, which left a script
-wrapping the application with nothing to test.
+The exit status now reports the outcome of the run.
+Previously the same non-zero value was returned after a successful run and after a failure, so a script wrapping the
+application could not tell them apart.
 A run that processed the capture now exits ``0``, a command line that could not be understood exits ``2``, and a
 failure to carry out the run exits ``1``.
 
@@ -56,7 +55,7 @@ the structure flattened into columns.
 Member names are emitted as quoted SQL identifiers, so a member named after an SQLite keyword no longer prevents a
 topic from being recorded.
 
-The ``Types`` table now carries the **XTypes description** of each data type.
+The ``Types`` table now carries the XTypes description of each data type.
 Its ``information`` and ``object`` columns, left empty until now, hold the complete ``TypeIdentifier`` and
 ``TypeObject``, each as the base64 of its CDR, which is the encoding *eProsima DDS Record & Replay* writes and
 ``ddsreplayer`` and the *eProsima DDS Monitor* decode.
@@ -71,12 +70,11 @@ This is the format *eProsima DDS Record & Replay* writes, so the result can be r
 recordings.
 See :ref:`user_manual_mcap_output`.
 
-The MCAP output stores the data types as well, in the ``dynamic_types`` attachment, which is
-where *eProsima DDS Record & Replay* keeps the types of an MCAP recording and where ``ddsreplayer``
-looks for them.
-It holds the same ``TypeIdentifier`` and ``TypeObject`` as the ``Types`` table of the SQL schema,
-in the ``DynamicTypesCollection`` encoding that implementation writes, so a recording made with
-``-mcap`` and one made with ``-db`` describe their types alike.
+The MCAP output stores the data types as well, in the ``dynamic_types`` attachment, which is where
+*eProsima DDS Record & Replay* keeps the types of an MCAP recording and where ``ddsreplayer`` looks for them.
+It holds the same ``TypeIdentifier`` and ``TypeObject`` as the ``Types`` table of the SQL schema, in the
+``DynamicTypesCollection`` encoding that *DDS Record & Replay* writes, so a recording made with ``-mcap`` and one made
+with ``-db`` describe their types the same way.
 See :ref:`user_manual_mcap_output_contents`.
 
 LZ4 and Zstandard are new build dependencies, but only for the MCAP output, which the new ``MCAP_SUPPORT`` CMake

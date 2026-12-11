@@ -21,9 +21,11 @@
    :numbered: 5
    :hidden:
 
-   Basic Requirements </rst/installation/requirements.rst>
-   Windows </rst/installation/windows.rst>
-   Linux </rst/installation/linux.rst>
+   /rst/installation/binaries/binaries_linux
+   /rst/installation/binaries/binaries_windows
+   /rst/installation/sources/sources_linux
+   /rst/installation/sources/sources_windows
+   /rst/installation/configuration/cmake_options
 
 
 .. _index_user_manual:

@@ -7,25 +7,20 @@
 Queryable schema
 ################
 
-The ``-queryable`` argument does not choose a schema, it adds one.
-The *DDS Record & Replay* tables described in :ref:`user_manual_monitor_schema` are written whatever the arguments,
-and ``-queryable`` puts more tables beside them.
-A recording made with it is therefore still a valid *DDS Record & Replay* database, and can still be replayed.
+The *DDS Record & Replay* tables described in :ref:`user_manual_monitor_schema` are written whatever the arguments.
+``-queryable`` adds more tables beside them, so a recording made with it is still a valid *DDS Record & Replay*
+database and can still be replayed.
 
-What it adds is of two kinds:
+It adds two kinds of table:
 
-* **One table per DDS Topic**, whose columns are the members of the topic data type, so the samples can be read with
-  ordinary SQL instead of decoding a :term:`CDR` blob.
-  That is what the name refers to, and it is the trade-off: a topic needs its data type to be known, from the file
-  passed with ``-idl``, or it gets no table.
+* One table per DDS Topic, whose columns are the members of the topic data type, so the samples can be read with
+  ordinary SQL without decoding a :term:`CDR` blob.
+  This is where the name comes from.
+  It needs the data type of the topic, from the file passed with ``-idl``; a topic whose type is unknown gets no
+  table, and its samples stay in ``Messages`` as :term:`CDR`, as they would without ``-queryable``.
 
-* **The packet level tables**, holding what a capture reveals and the *DDS Record & Replay* schema has no column for:
-  which packet carried which sample, and between which addresses.
-
-.. note::
-
-    A topic without a table is not a loss.
-    Its samples are in ``Messages`` as :term:`CDR`, exactly as they would be without ``-queryable``.
+* The packet level tables, holding what the capture shows and the *DDS Record & Replay* schema has no column for:
+  the endpoints that were announced, which packet carried which sample, and between which addresses.
 
 .. _user_manual_database_structure_discovery_tables:
 
@@ -75,8 +70,8 @@ Because ``guid`` uses the same spelling as ``Messages.writer_guid``, the two joi
 DiscoveryMessages
 =================
 
-One row per discovery packet the capture holds, not per endpoint: an endpoint announced repeatedly, or announced to
-several destinations, produced several packets.
+One row per discovery packet in the capture.
+An endpoint announced repeatedly, or to several destinations, has several rows.
 
 .. list-table::
     :header-rows: 1
@@ -131,7 +126,8 @@ The announcing participant is the one that owns the endpoint, so its GuidPrefix 
 MessagesCapture
 ===============
 
-One row per packet that carried a user sample.
+One row per transmission of a user sample.
+A packet that carried several samples gives one row for each, all with the same ``packet_id``.
 
 .. list-table::
     :header-rows: 1
@@ -174,10 +170,9 @@ One row per packet that carried a user sample.
         - GuidPrefix the packet was addressed to, |br|
           or ``NULL``.
 
-This table is the reason ``-queryable`` sees more than ``Messages`` does.
 ``Messages`` is keyed on ``(writer_guid, sequence_number)``, so a sample that traveled twice, because it was sent
 both as multicast and as unicast or because the writer repaired it, appears once there.
-Here each transmission is a row, so the repetition the capture witnessed survives:
+Here each transmission is a row of its own:
 
 .. code-block:: sql
 
@@ -187,7 +182,7 @@ Here each transmission is a row, so the repetition the capture witnessed survive
 DataTables
 ==========
 
-The registry naming the per topic tables.
+Names the per-topic tables.
 
 .. list-table::
     :header-rows: 1
@@ -226,23 +221,22 @@ User Topics tables
 Table names
 ===========
 
-A DDS topic name may contain characters that are not valid in an unquoted SQL identifier, so the table of a topic is
-named ``Data_`` followed by the topic name with every character outside ``A-Z``, ``a-z``, ``0-9`` and ``_`` replaced
-by an underscore.
+A DDS topic name may contain characters that are not valid in an unquoted SQL identifier, so to keep table names
+easy to type, the table of a topic is named ``Data_`` followed by the topic name with every character outside
+``A-Z``, ``a-z``, ``0-9`` and ``_`` replaced by an underscore.
 For example, the topic ``Example HelloWorld`` is stored in a table named ``Data_Example_HelloWorld``.
 
 Two different topic names can end up with the same identifier that way.
-Rather than let the second silently replace the first, |eddsrecorder| gives it a numeric suffix, and records every
-table in ``DataTables``:
+When that happens, |eddsrecorder| gives the second one a numeric suffix, and records every table in ``DataTables``:
 
 .. code-block:: sql
 
     SELECT table_name FROM DataTables WHERE topic = 'Example HelloWorld' AND member_path = '';
 
-Read the name from there rather than reproducing the substitution by hand; it is the only way that stays correct when
-a suffix has been added.
+Read the name from there instead of reproducing the substitution by hand, which goes wrong as soon as a suffix has
+been added.
 
-Topic Main Tables
+Topic main tables
 =================
 
 The main table of a topic holds one row per sample: two key columns, then one column per member of the data type.
@@ -269,9 +263,9 @@ The main table of a topic holds one row per sample: two key columns, then one co
         - The members of the data type, |br|
           flattened as described below.
 
-Everything the recording shares with the *DDS Record & Replay* schema, from the timestamps to the topic name, stays in
-``Messages`` instead of being repeated in every topic table.
-Reading a sample beside those columns is therefore a join, and the ``_flat`` view created next to each table does it
+Everything else about a sample, from the timestamps to the topic name, stays in ``Messages`` and is not repeated in
+every topic table.
+Reading a sample with those columns is therefore a join, and the ``_flat`` view created next to each table does it
 for you:
 
 .. code-block:: sql
@@ -285,7 +279,7 @@ Member names are emitted as quoted identifiers, so a member named after an SQLit
 A union adds a ``<path>_discriminator`` column holding the value that selected the branch, and one column per branch.
 The columns of the branches a sample did not take are ``NULL``.
 
-Topic Auxiliary Tables
+Topic auxiliary tables
 ======================
 
 An array or a sequence member cannot fit in one column, so it gets a table of its own, named after the main table and
@@ -339,7 +333,6 @@ The key columns are the same as the main table's, so an element joins back to it
 Unsupported members
 *******************
 
-A member whose type has no column representation makes the whole topic unrepresentable, and no table is created for
-it. That covers maps, bitsets, bitmasks, 128 bit floats, wide strings, and a collection nested directly inside
-another collection.
+If a single member has a type with no column representation, the whole topic gets no table.
+That covers maps, bitsets, bitmasks, 128 bit floats, wide strings, and a collection nested inside another collection.
 The samples are still recorded as :term:`CDR` in ``Messages``, and the reason is printed on the console.

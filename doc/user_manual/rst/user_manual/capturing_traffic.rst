@@ -7,9 +7,9 @@
 Capturing DDS traffic
 #####################
 
-|eddsrecorder| processes a capture file; it does not produce one.
-The quality of the recording therefore depends entirely on how the capture was taken, and a capture that looks fine in
-a protocol analyzer may still be unusable here.
+|eddsrecorder| processes a capture file but does not produce one, so the recording can only be as good as the
+capture.
+A capture that looks fine in a protocol analyzer may still be unusable here.
 This section describes what |eddsrecorder| expects from a capture file and how to obtain one.
 
 .. _user_manual_capturing_traffic_requirements:
@@ -31,10 +31,10 @@ What the capture needs
           snapshot length yields an empty or incomplete database.
 
     *   - The discovery phase
-        - The data type schema and the topic-to-endpoint mapping are learned |br|
-          from the discovery traffic. A capture started after the applications |br|
-          have discovered each other contains user samples that |br|
-          |eddsrecorder| cannot interpret.
+        - The topic and data type name of each endpoint are learned |br|
+          from the discovery traffic. In a capture started after the |br|
+          applications discovered each other, |eddsrecorder| cannot |br|
+          tell which topic a user sample belongs to.
 
     *   - A supported link layer
         - Ethernet, loopback, Linux cooked capture (the ``any`` |br|
@@ -67,8 +67,8 @@ To record every participant of a DDS network, capture on a **mirror port** of th
 
 .. note::
 
-    Discovery is largely multicast, while user samples are frequently sent unicast to each matched reader.
-    A capture point that sees the multicast traffic but not the unicast traffic produces a database with populated
+    Discovery is largely multicast, while user samples are often sent unicast to each matched reader.
+    A capture point that sees the multicast traffic but not the unicast traffic gives you a database with populated
     ``Topics`` and ``Endpoints`` tables and no samples.
 
 If all the applications run on the same host, capture on the loopback interface instead: ``lo`` on Linux, ``lo0`` on
@@ -89,7 +89,8 @@ well as the loopback link layers of every supported platform.
 
     A capture taken on ``any`` contains the same packet more than once when it crosses two captured interfaces, and
     loopback traffic is normally seen twice, once on transmission and once on reception.
-    Both show up as repeated samples in the database; :ref:`user_manual_querying_database` shows how to detect them.
+    ``Messages`` stores such a sample once, while ``MessagesCapture`` keeps every copy;
+    :ref:`user_manual_querying_database_samples` shows how to detect them.
 
 .. _user_manual_capturing_traffic_wireshark:
 
@@ -100,8 +101,8 @@ Capturing with Wireshark
 In the *Capture Options* dialog:
 
 #. Select the interface connected to the switch mirror port.
-#. Leave the **snapshot length** at its default (*default* means unlimited).
-   Do **not** set a limited value: a truncated capture is rejected packet by packet.
+#. Leave the snapshot length at its default, which means unlimited.
+   If you set a limit, every truncated packet is rejected.
 #. Optionally set a capture filter to keep the file small, for example ``udp``.
 #. Start the capture, then start the DDS applications, so that the discovery phase is included.
 #. Stop the capture and save the file.
@@ -112,15 +113,16 @@ In the *Capture Options* dialog:
 Capture file formats
 ********************
 
-Both the classic ``pcap`` format and the ``pcapng`` format that Wireshark writes by default are accepted, as far as
+Both the classic ``pcap`` format and the ``pcapng`` format that Wireshark writes by default are accepted, as long as
 the :term:`libpcap` runtime in use can read them.
 
 .. important::
 
-    On Windows that runtime is not part of the operating system, and the choice matters.
+    On Windows that runtime is a separate install, and which one you install matters.
     *Npcap* reads both formats.
     The older *WinPcap*, whose last release embeds libpcap 1.0, predates ``pcapng`` and cannot open such a file at
-    all: |eddsrecorder| reports ``Number of processed RTPS packets: 0`` and writes an empty database.
+    all: |eddsrecorder| prints an ``ERROR<pcapReader::pcapReader>: Cannot open file`` line, exits with status ``1``
+    and creates no database.
     See :ref:`installation_manual_requirements_windows`.
 
 A ``pcapng`` file can be converted to the classic format, which every runtime reads:
@@ -148,9 +150,9 @@ The equivalent with ``tshark`` is:
 
     sudo tshark -i eth0 -s 0 -w capture.pcap udp
 
-To restrict the capture to a single DDS domain, filter by the port range that the domain uses.
-The RTPS ports derive from the :term:`Domain Id`, so the simplest reliable approach is to capture all UDP traffic and
-let |eddsrecorder| ignore whatever is not RTPS.
+A single DDS domain can be isolated by filtering on the ports it uses, but those ports are derived from the
+:term:`Domain Id` and the participant index, which makes the filter easy to get wrong.
+It is usually simpler to capture all UDP traffic and let |eddsrecorder| skip whatever is not RTPS.
 
 .. _user_manual_capturing_traffic_checking:
 
@@ -168,5 +170,6 @@ The equivalent check from the command line is:
 
     tshark -r capture.pcap -Y rtps -T fields -e frame.number -e rtps.sm.id | head
 
-Finally, run |eddsrecorder| itself: the ``Number of processed RTPS packets`` line it prints is the number of packets it
-was able to recognize, and it is the fastest way to tell a capture problem from a recording problem.
+Then run |eddsrecorder| itself.
+The ``Number of processed RTPS packets`` line it prints counts the packets it recognized, and it is the quickest way
+to tell a capture problem from a recording problem.

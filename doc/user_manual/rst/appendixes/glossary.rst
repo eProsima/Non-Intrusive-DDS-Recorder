@@ -17,14 +17,14 @@ Non-Intrusive DDS Recorder nomenclature
         |eddsrecorder| takes a PCAP file as input.
 
     SQLite
-        Lightweight, serverless and self-contained SQL database engine.
-        The output of |eddsrecorder| is a SQLite database file that requires no external configuration.
+        Serverless SQL database engine that keeps a whole database in a single file.
+        |eddsrecorder| writes its recordings as SQLite files, which need no server or configuration.
 
     snaplen
         **Snapshot length**.
         Maximum number of bytes that a network sniffer stores for each packet.
-        A capture taken with a limited snaplen contains truncated packets, which |eddsrecorder| discards, so captures
-        must be taken with an unlimited snapshot length.
+        A capture taken with a limited snaplen contains truncated packets, which |eddsrecorder| discards, so take
+        captures with an unlimited snapshot length.
 
 DDS nomenclature
 ================
@@ -34,7 +34,8 @@ DDS nomenclature
     CDR
         **Common Data Representation**.
         Serialization format defined by the OMG that DDS uses to encode samples on the wire.
-        |eddsrecorder| deserializes the CDR payload of each sample to fill in the columns of the topic table.
+        |eddsrecorder| stores the CDR payload of each sample as it was sent and, with ``-queryable``, also
+        deserializes it into the columns of the topic table.
 
     DataReader
         DDS element that subscribes to a specific Topic.
@@ -72,24 +73,25 @@ DDS nomenclature
 
     Guid
         **Global Unique Identifier**.
-        It contains a GuidPrefix and an EntityId.
-        The EntityId uniquely identifies sub-entities inside a Participant.
-        It identifies uniquely a DDS entity (DomainParticipant, DataWriter or DataReader).
+        Identifies a DDS entity (DomainParticipant, DataWriter or DataReader).
+        It is made of a GuidPrefix, shared by a participant and all its entities, and an EntityId, which identifies
+        the entity inside its participant.
 
     GuidPrefix
-        Global Unique Identifier shared by a Participant and all its sub-entities.
-        It identifies uniquely a DDS Participant.
+        First part of a :term:`Guid`, shared by a participant and all its entities.
+        It identifies a DDS participant.
 
     IDL
         **Interface Definition Language**.
-        Language defined by the OMG used to describe the data types exchanged over DDS.
-        It is supplied to |eddsrecorder| through the ``-idl`` argument, and is the only source of data types:
-        the RTPS traffic carries no type description the application reads.
+        Language defined by the OMG to describe the data types exchanged over DDS.
+        An IDL file given with the ``-idl`` argument is the only source of data types for |eddsrecorder|, which
+        reads no type description from the RTPS traffic.
 
     QoS
         **Quality of Service**.
         Set of policies that configure the behavior of a DDS entity, such as its reliability or its durability.
-        QoS policies are announced during discovery but are not recorded by |eddsrecorder|.
+        Endpoints announce their QoS during discovery; |eddsrecorder| records their reliability, durability and
+        ownership, and drops the other policies.
 
     RTPS
         **Real-Time Publish-Subscribe**.
@@ -98,14 +100,14 @@ DDS nomenclature
 
     Sample
         A single data value published on a :term:`Topic`.
-        |eddsrecorder| stores one row per sample *transmission* observed in the capture, so a sample sent to several
-        destinations produces several rows.
+        ``Messages`` holds one row per sample, while ``MessagesCapture`` holds one row per transmission observed in
+        the capture, so a sample sent to several destinations has several rows there.
 
     SEDP
         **Simple Endpoint Discovery Protocol**.
         Phase of the RTPS discovery in which participants announce their :term:`DataWriter`\ s and
         :term:`DataReader`\ s, together with the topic and data type each of them uses.
-        |eddsrecorder| builds its discovery tables from these messages.
+        |eddsrecorder| uses these messages to know which topic each sample belongs to.
 
     SPDP
         **Simple Participant Discovery Protocol**.
@@ -129,10 +131,9 @@ Networking nomenclature
         **Local Area Network**
 
     MCAP
-        Container file format for heterogeneous timestamped message streams, defined at
-        `mcap.dev <https://mcap.dev/>`_.
-        It stores the messages of several topics in one file, each topic described by a schema, and
-        is the format *eProsima DDS Record & Replay* writes itself.
+        Container file format for timestamped message streams, defined at `mcap.dev <https://mcap.dev/>`_.
+        It stores the messages of several topics in one file, each topic described by a schema, and is the format
+        *eProsima DDS Record & Replay* writes.
         |eddsrecorder| produces it with the ``-mcap`` argument.
 
     Linux cooked capture
@@ -150,5 +151,5 @@ Networking nomenclature
 
     Switch debug port
         Port of a network switch configured to mirror the traffic of the other ports.
-        Sniffing this port is required to capture all the traffic of a DDS network, and not only the traffic directed
-        to the node where the sniffer runs.
+        You need to sniff this port to capture all the traffic of a DDS network; elsewhere a sniffer only gets the
+        traffic addressed to its own node.

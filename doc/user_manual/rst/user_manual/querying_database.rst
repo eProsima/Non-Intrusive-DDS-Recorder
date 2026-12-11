@@ -7,18 +7,18 @@
 Querying the recorded database
 ##############################
 
-The output of |eddsrecorder| is an ordinary :term:`SQLite` file, so any tool able to read one can analyze a recorded
-session: the ``sqlite3`` command line client, a GUI such as `SQLiteman <http://sqliteman.com/>`_, or the SQLite
-bindings of your favorite programming language.
+The output of |eddsrecorder| is an ordinary :term:`SQLite` file, so any tool that reads SQLite can analyze a recorded
+session: the ``sqlite3`` command line client, a GUI such as `DB Browser for SQLite <https://sqlitebrowser.org/>`_, or
+the SQLite bindings of your programming language.
 
-This section collects queries that answer the questions that come up most often when inspecting a capture.
+This section collects queries for the questions that come up most often when inspecting a capture.
 All of them run against the ``HelloWorld`` example described in :ref:`user_manual_usage_example`, whose topic
 ``Example HelloWorld`` is stored in the table ``Data_Example_HelloWorld``.
 
 .. note::
 
-    These recipes are written for the ``-queryable`` schema, whose per-topic tables they join and
-    filter. For the default schema, whose payload is an opaque blob until something decodes it, see
+    These recipes use the tables that ``-queryable`` adds.
+    For a recording made without it, where each payload is an opaque blob, see
     :ref:`user_manual_monitor_schema_querying`.
 
 To follow along, open the database with:
@@ -27,8 +27,8 @@ To follow along, open the database with:
 
     sqlite3 HelloWorld-queryable.db
 
-The examples below are shown with the column headers enabled, which the client turns on with
-``.headers on`` and ``.mode column``.
+The results below are shown with column headers, which the client prints after ``.headers on`` and
+``.mode column``.
 
 .. _user_manual_querying_database_exploring:
 
@@ -60,8 +60,8 @@ DataReaders announced for it:
 Listing the tables that hold samples
 ====================================
 
-``DataTables`` names them, so the mangling that turns a topic name into an SQL identifier never has to be reproduced
-by hand.  The row whose ``member_path`` is empty is the topic's own table:
+``DataTables`` names them, so you never have to work out by hand how a topic name was turned into a table name.
+The row whose ``member_path`` is empty is the topic's own table:
 
 .. code-block:: sql
 
@@ -74,7 +74,7 @@ by hand.  The row whose ``member_path`` is empty is the topic's own table:
     Example HelloWorld  Data_Example_HelloWorld
 
 A topic that is in ``Topics`` but not in ``DataTables`` was recorded without being deserialized, which happens when no
-IDL file described its type:
+IDL file described its type or the type uses an unsupported construct:
 
 .. code-block:: sql
 
@@ -151,14 +151,17 @@ Seeing the packets behind the samples
 =====================================
 
 ``Messages`` describes the recording as a DDS application would see it.
-``MessagesCapture`` describes it as the sniffer did, one row per packet, so the two differ whenever a sample
-traveled more than once:
+``MessagesCapture`` describes it as the sniffer saw it, one row per transmission of a sample, so the two differ
+whenever a sample traveled more than once.
+A packet that carries several samples gives one row for each, which is why the query below counts packets with
+``DISTINCT``.
+Each writer numbers its own samples, so a sample is identified by the writer and the sequence number together:
 
 .. code-block:: sql
 
     SELECT m.topic,
            COUNT(DISTINCT mc.packet_id) AS packets,
-           COUNT(DISTINCT m.sequence_number) AS samples
+           COUNT(DISTINCT m.writer_guid || '/' || m.sequence_number) AS samples
       FROM Messages m JOIN MessagesCapture mc USING (writer_guid, sequence_number)
      GROUP BY m.topic;
 
@@ -168,7 +171,7 @@ traveled more than once:
     ------------------  -------  -------
     Example HelloWorld  31       30
 
-The repetitions themselves:
+To list the repeated samples:
 
 .. code-block:: sql
 
@@ -187,10 +190,9 @@ The repetitions themselves:
 Analyzing the samples
 *********************
 
-A topic table holds the members of the data type and the key back into ``Messages``; everything else lives in
+A topic table holds the members of the data type and the key back into ``Messages``; everything else is in
 ``Messages`` and ``MessagesCapture``.
-The queries below join them explicitly, but the ``_flat`` view created next to each table already does the
-``Messages`` half:
+The queries below join them explicitly, but the ``_flat`` view created next to each table already joins ``Messages``:
 
 .. code-block:: sql
 
@@ -244,7 +246,6 @@ retransmitted.
 
 .. note::
 
-    This is the difference between the two tables.
     A row of ``Messages`` is a sample the application wrote; a row of ``MessagesCapture`` is a packet the sniffer saw.
     Count the first to answer "how many samples", the second to answer "how much traffic".
 
@@ -252,7 +253,7 @@ Measuring the publication period
 ================================
 
 ``log_time`` is text, so convert it before subtracting.
-``julianday`` accepts three decimals, which is millisecond resolution:
+``julianday`` reads three decimals, which gives millisecond resolution:
 
 .. code-block:: sql
 
@@ -282,8 +283,8 @@ Comparing the source clock against the capture clock
 
 Each sample carries two timestamps: ``publish_time``, written by the publishing participant with its own clock, and
 ``log_time``, added by the sniffer.
-Their difference mixes clock offset with time in flight, which makes it a practical way to spot nodes whose clocks
-are not synchronized:
+Their difference mixes clock offset with time in flight, which is enough to spot nodes whose clocks are not
+synchronized:
 
 .. code-block:: sql
 
@@ -313,8 +314,8 @@ are not synchronized:
 Grouping samples by their writer
 ================================
 
-``writer_guid`` identifies the DataWriter outright, so separating the contributions of several publishers needs no
-join and no formatting:
+``writer_guid`` identifies the DataWriter directly, so separating the contributions of several publishers needs no
+join:
 
 .. code-block:: sql
 
@@ -373,8 +374,8 @@ Sequence lengths vary per sample, so counting the rows of the auxiliary table gi
 Exporting
 *********
 
-The ``sqlite3`` client exports any query result to CSV, which is convenient to continue the analysis in a spreadsheet
-or in a data analysis library:
+The ``sqlite3`` client exports any query result to CSV, so you can continue the analysis in a spreadsheet or a data
+analysis library:
 
 .. code-block:: bash
 
