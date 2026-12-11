@@ -7,7 +7,8 @@
 Usage
 #####
 
-|eddsrecorder| is a command line application that reads a capture file and writes a :term:`SQLite` database:
+|eddsrecorder| is a command line application that reads a capture file and writes a :term:`SQLite` database, or an
+:term:`MCAP` file:
 
 .. code-block:: bash
 
@@ -16,7 +17,7 @@ Usage
 .. _user_manual_usage_application_arguments:
 
 ***********************
-Command-Line Parameters
+Command line parameters
 ***********************
 
 .. list-table::
@@ -56,7 +57,7 @@ Command-Line Parameters
           the RTPS traffic carries no type |br|
           description |eddsrecorder| reads. |br|
           Without it a capture is still recorded, |br|
-          it simply carries no type description |br|
+          it just carries no type description |br|
           and gets no per-topic table. |br|
           See |br|
           :ref:`user_manual_usage_idl_naming_policy`.
@@ -68,9 +69,8 @@ Command-Line Parameters
         - Also store each sample in a table of |br|
           its own DDS Topic, with one column |br|
           per data type member. |br|
-          This *adds to* the |br|
-          *DDS Record & Replay* tables rather |br|
-          than replacing them, so a recording |br|
+          The *DDS Record & Replay* tables |br|
+          are still written, so a recording |br|
           made with it can still be replayed. |br|
           Needs ``-idl`` to know the data types. |br|
           See |br|
@@ -96,18 +96,18 @@ Command-Line Parameters
 
 .. note::
 
-    The *DDS Record & Replay* and *DDS Monitor* schema is always written, whatever the arguments.
-    It stores every sample as its raw :term:`CDR` payload and needs no data type at all, which is why a capture is
-    recorded in full even when no IDL file describes it.
-    ``-queryable`` adds tables beside it: one per DDS Topic with one column per data type member, plus the packet
-    level tables the capture reveals and the schema has no column for.
-    :ref:`user_manual_monitor_schema` describes the former, and
-    :ref:`user_manual_database_structure` describes what ``-queryable`` adds.
+    A database recording always contains the tables of the *DDS Record & Replay* schema, whatever the arguments.
+    They store every sample as its raw :term:`CDR` payload and need no data type, which is why a capture is recorded
+    in full even when no IDL file describes it.
+    ``-queryable`` adds tables beside them: one per DDS Topic with one column per data type member, and the packet
+    level tables that hold what only the capture can tell.
+    :ref:`user_manual_monitor_schema` describes the first set, and :ref:`user_manual_database_structure` describes
+    what ``-queryable`` adds.
 
 .. warning::
 
-    ``-db`` and ``-mcap`` name the same thing, the output, so they cannot be combined.
-    Passing both is refused before anything is written.
+    ``-db`` and ``-mcap`` both name the output, so they cannot be combined.
+    If you pass both, the command is refused before anything is written.
 
 .. warning::
 
@@ -128,8 +128,8 @@ This section walks through the example distributed with the application, located
 
     [Recorder Install dir]/examples/HelloWorld
 
-The folder contains three files: the IDL file describing the data type, a sample PCAP file with the sniffed traffic of
-a simple DDS publisher and subscriber, and the SQLite database that results from processing it.
+The folder contains the IDL file describing the data type, a PCAP file with the sniffed traffic of a simple DDS
+publisher and subscriber, and the SQLite databases that result from processing it with and without ``-queryable``.
 The data type is:
 
 .. code-block:: idl
@@ -152,13 +152,12 @@ described in :ref:`user_manual_capturing_traffic`.
 
 .. note::
 
-    This step can be skipped, as a sample PCAP file is provided with the application.
+    You can skip this step and use the PCAP file that ships with the application.
 
 Generating the SQLite database
 ==============================
 
-Run |eddsrecorder| on the capture to produce the database.
-Make sure you have permission to create files in the working directory:
+Run |eddsrecorder| on the capture to produce the database, from a directory where you can create files:
 
 .. code-block:: bash
 
@@ -190,8 +189,8 @@ Exit status
 
     *   - ``0``
         - The capture was processed, or ``-help`` was printed. |br|
-          A capture holding no RTPS traffic is a successful run: it is a valid input, |br|
-          and the recording it produces is simply empty.
+          A capture holding no RTPS traffic also counts as success: it is a valid |br|
+          input, and the recording it produces is empty.
 
     *   - ``1``
         - The command line was understood but the work could not be carried out, |br|
@@ -202,8 +201,8 @@ Exit status
         - The command line was not understood: no capture file was named, or an |br|
           option was given without its value.
 
-The number of packets recognized is still printed on the console, and a run that ends with status ``0`` may still
-have recorded nothing:
+A run that ends with status ``0`` may therefore have recorded nothing.
+The number of packets recognized, printed on the console, tells you:
 
 .. code-block:: text
 
@@ -221,15 +220,15 @@ Record it again with the IDL that ships beside the capture to get both:
 
     ni_ddsrecorder -db HelloWorld.db -idl HelloWorld.idl HelloWorld.pcap
 
-The database now contains the six tables of the *DDS Record & Replay* schema:
+Either way, the database contains the six tables of the *DDS Record & Replay* schema:
 
 .. code-block:: text
 
     Messages  MessagesPartitions  Partitions  Topics  TopicsPartitions  Types
 
 :ref:`user_manual_monitor_schema` describes each of them.
-It is possible to browse the database through numerous graphical interfaces; every result shown here can also be
-obtained with the ``sqlite3`` command line client.
+Any SQLite browser can open the database, and every result shown here was obtained with the ``sqlite3`` command line
+client.
 
 Topics and Types
 ----------------
@@ -259,8 +258,8 @@ The ``information`` and ``object`` columns hold the XTypes ``TypeIdentifier`` an
 type, each as the base64 of its CDR.
 The RTPS traffic carries neither: |eddsrecorder| generates them from the type declared in the file given with
 ``-idl``, so they are empty whenever the ``idl`` column is.
-A data type built from other types also gets a row per type it is built from, named with a ``__dep__/`` prefix, so
-that a reader has everything it needs to rebuild it.
+A data type built from other types also gets a row for each type it is built from, named with a ``__dep__/`` prefix,
+so that a reader can rebuild it from the database alone.
 
 Messages
 --------
@@ -322,7 +321,8 @@ MessagesCapture
 
 ``Messages`` describes the recording as a DDS application would see it, so it says nothing about which packet carried
 a sample or between which addresses.
-``MessagesCapture`` holds that, one row per packet:
+``MessagesCapture`` holds that, one row each time a sample traveled, so a packet carrying several samples gives several
+rows:
 
 .. code-block:: sql
 
@@ -335,8 +335,8 @@ a sample or between which addresses.
     31
 
 The counts differ because one sample traveled twice.
-``Messages`` is keyed on ``(writer_guid, sequence_number)`` and holds it once; ``MessagesCapture`` keeps both
-transmissions, so the repetition the capture witnessed is not lost:
+``Messages`` is keyed on ``(writer_guid, sequence_number)`` and holds it once, while ``MessagesCapture`` keeps both
+transmissions:
 
 .. code-block:: sql
 
@@ -358,9 +358,9 @@ The topic table
 
 The first two columns are the key back into ``Messages``; ``counter`` and ``message`` are the fields of the
 ``HelloWorld`` data type.
-Note that the table is named ``Data_Example_HelloWorld`` while the topic is named ``Example HelloWorld``: the blank
-space is not valid in a SQL identifier and is replaced by an underscore.
-``DataTables`` records the mapping, so it is never necessary to reproduce that substitution by hand:
+The table is named ``Data_Example_HelloWorld`` while the topic is named ``Example HelloWorld``, because the space is
+replaced by an underscore to keep table names readable.
+``DataTables`` records the mapping, so you never have to reproduce that substitution by hand:
 
 .. code-block:: sql
 
@@ -370,8 +370,8 @@ space is not valid in a SQL identifier and is replaced by an underscore.
 
     Example HelloWorld||Data_Example_HelloWorld
 
-Reading a sample beside its timestamps means joining ``Messages``.
-The ``_flat`` view does that join once, and reads like a single table:
+The timestamps of a sample are in ``Messages``, so reading them next to the values takes a join.
+The ``_flat`` view does that join for you and reads like a single table:
 
 .. code-block:: sql
 
@@ -384,7 +384,7 @@ The ``_flat`` view does that join once, and reads like a single table:
     2013-06-18 13:09:00.163239000|2|HelloWorld 2
     2013-06-18 13:09:04.164486000|3|HelloWorld 3
 
-:ref:`user_manual_querying_database` shows more of what can be asked of the schema.
+:ref:`user_manual_querying_database` has more queries.
 
 .. _user_manual_usage_idl_naming_policy:
 
@@ -392,20 +392,20 @@ The ``_flat`` view does that join once, and reads like a single table:
 A note on IDL file naming policy
 ********************************
 
-The RTPS traffic carries no data type description that |eddsrecorder| reads, so an IDL file given through the
-``-idl`` argument is the only way to describe the types of a captured system.
+|eddsrecorder| reads no data type description from the RTPS traffic, so the IDL file given with ``-idl`` is the only
+way to describe the types of a captured system.
 Without one the capture is still recorded in full, as :term:`CDR`, but ``Types.idl`` stays empty and ``-queryable``
 produces no topic table.
-Two rules apply to that file:
+Two rules apply to that file.
 
-* **The struct name must match the type name announced on the wire.**
-  |eddsrecorder| looks up the type by the ``dataType`` name found in the discovery messages.
-  For example, if a topic is named ``SimpleDataTopic`` and its type is ``SimpleDataType``, the structure defining it in
-  the IDL must be named ``SimpleDataType``.
+First, the type name must match the one announced on the wire.
+|eddsrecorder| looks the type up by the ``dataType`` name found in the discovery messages.
+For example, if a topic is named ``SimpleDataTopic`` and its type is ``SimpleDataType``, the structure defining it in
+the IDL must be named ``SimpleDataType``.
 
-* **The file must declare every type you want described.**
-  It is parsed once, as a whole, and every structure, union, enumeration and alias in it is kept.
-  A topic whose type is not among them is recorded without a description, which is not an error.
+Second, the file must declare every type you want described.
+It is parsed once, as a whole, and every structure, union, enumeration and alias in it is kept.
+A topic whose type is not among them is recorded without a description, which is not an error.
 
 Member names are emitted as quoted SQL identifiers, so a member named after an SQLite keyword, such as ``index`` or
 ``order``, needs no renaming.

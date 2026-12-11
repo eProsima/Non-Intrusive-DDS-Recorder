@@ -7,10 +7,9 @@
 Limitations and troubleshooting
 ###############################
 
-|eddsrecorder| reconstructs a DDS session from the bytes that were sent on the wire.
-Everything that never reached the capture point, or that the dissector does not decode, is simply absent from the
-resulting database.
-This section states what the current release records, and maps the symptoms of an incomplete recording to their
+|eddsrecorder| rebuilds a DDS session from the bytes that were sent on the wire.
+Anything that never reached the capture point, or that the dissector does not decode, is missing from the recording.
+This section lists what the current release records, and maps the symptoms of an incomplete recording to their
 causes.
 
 .. _user_manual_limitations_scope:
@@ -123,6 +122,8 @@ Only IPv4 is extracted from these link layers.
 A capture whose link layer is not in this list is reported when the file is opened, naming the link layer that was
 found, and no packet is processed.
 
+.. _user_manual_limitations_entities:
+
 DDS entities
 ============
 
@@ -130,25 +131,24 @@ DDS entities
 The :term:`SEDP` announcements of DataWriters and DataReaders are decoded and stored, while the :term:`SPDP`
 participant announcements are skipped: a participant is only visible through the :term:`GuidPrefix` of its endpoints.
 
-Of the QoS policies an announcement carries, three are recorded: reliability, durability and
-ownership, in the ``qos`` column of ``Topics``.
-They are what the *DDS Record & Replay* schema has room for, and on replay they are applied as the
-discovered QoS of the topic.
-Everything else an announcement holds, from deadline to lifespan to partitions, is dropped, and
-``durability`` is a boolean that cannot tell ``TRANSIENT`` and ``PERSISTENT`` apart from
-``TRANSIENT_LOCAL``.
+Of the QoS policies an announcement carries, three are recorded in the ``qos`` column of ``Topics``: reliability,
+durability and ownership.
+They are what the *DDS Record & Replay* schema has room for, and on replay they are applied as the discovered QoS of
+the topic.
+Everything else an announcement holds, from deadline to lifespan to partitions, is dropped.
+``durability`` is a boolean, so it cannot tell ``TRANSIENT`` and ``PERSISTENT`` apart from ``TRANSIENT_LOCAL``.
+The :term:`MCAP` output records none of them; its channels carry the *DDS Record & Replay* defaults.
 
-The fourth value in that column, ``keyed``, is not a QoS policy an announcement carries.
-It is read from the ``entityKind`` octet of the endpoint's :term:`Guid`, which RTPS defines as
-stating whether the endpoint was created on a keyed topic, so it is available even with no
-``-idl`` file at all.
-When that octet names no endpoint kind, the data type read from ``-idl`` answers instead, and
-without that file the topic is recorded as unkeyed.
+The fourth value in that column, ``keyed``, is not a QoS policy.
+It is read from the ``entityKind`` octet of the endpoint's :term:`Guid`, which RTPS uses to say whether the endpoint
+was created on a keyed topic, so it is available even without an ``-idl`` file.
+When that octet names no known endpoint kind, the data type from ``-idl`` decides, and without that file the topic is
+recorded as unkeyed.
 
 .. note::
 
-    A topic is announced by its DataWriters and its DataReaders alike, and they may not agree.
-    A DataWriter's QoS wins, because replaying a topic publishes it.
+    Both the DataWriters and the DataReaders of a topic announce it, and they may not agree.
+    The QoS of a DataWriter wins, because replaying a topic publishes it.
 
 Data types
 ==========
@@ -158,20 +158,19 @@ The types come from the file given with the ``-idl`` argument, described in
 :ref:`user_manual_usage_idl_naming_policy`; without it a capture is recorded in full but carries no type description
 and gets no per-topic table.
 
-The mapping of IDL constructs to SQL is described in :ref:`user_manual_data_types`.
-In summary, the current release does not record:
+:ref:`user_manual_data_types` describes how IDL constructs map to SQL.
+In short, the per-topic tables of ``-queryable`` cannot hold:
 
-* The ``long double``, ``wchar`` and ``wstring`` basic types.
-* Sequences and arrays whose elements are user types.
-* Sequences and arrays of ``string``.
+* The ``long double`` and ``wstring`` types, maps, bitsets and bitmasks.
+* A collection whose elements are collections, or structures that contain a collection.
+
+A topic whose data type uses any of these gets no table.
 
 .. note::
 
-    None of the limits in this subsection apply to the default schema or to the ``-mcap``
-    output; they are limits of the ``-queryable`` schema only.
-    It stores the sample as a raw :term:`CDR` payload, so it needs no data type, accepts any
-    encapsulation, and records the topics listed above as readily as any other.
-    What they do not offer is per-member SQL access to the values.
+    These limits only affect the per-topic tables of ``-queryable``.
+    ``Messages`` and the ``-mcap`` output store each sample as a raw :term:`CDR` payload, so they need no data type and
+    record these topics like any other; they just do not give per-member SQL access to the values.
     See :ref:`user_manual_monitor_schema` and :ref:`user_manual_mcap_output`.
 
 Security
@@ -203,13 +202,13 @@ The database is empty and no RTPS packets were found
       Supported link layers are EN10MB (Ethernet), NULL and LOOP (loopback), LINUX_SLL and LINUX_SLL2
       (Linux cooked capture, used by the 'any' interface) and RAW (raw IP)
 
-  The link layer cannot be converted after the fact, so the capture has to be retaken on an interface with a
+  The link layer cannot be converted afterwards, so the capture has to be taken again on an interface with a
   supported link layer, or on the Linux ``any`` pseudo-interface.
   See :ref:`user_manual_limitations_link_layers`.
 
   .. warning::
 
-      ``editcap -T`` only relabels the declared encapsulation, it does not rewrite the frames.
+      ``editcap -T`` only changes the declared encapsulation and leaves the frames as they were.
       A file converted that way is accepted but contains no recognizable traffic.
 * **The capture is a** ``pcapng`` **file and the Windows runtime is WinPcap.**
   *WinPcap* embeds libpcap 1.0, which predates the format, so the file cannot be opened and no packet is processed.
@@ -229,23 +228,23 @@ The console shows repeated errors of the form:
     ERROR<pcapReader::processPacket>: Packet with different capture length than off wire length
 
 The capture was taken with a limited snapshot length and its packets are truncated.
-|eddsrecorder| discards each truncated packet, so a database recorded from such a capture typically ends up with the
-discovery tables partially populated and no topic table at all.
-Retake the capture with an unlimited snapshot length, as described in :ref:`user_manual_capturing_traffic`.
-A capture that has already been truncated cannot be repaired.
+|eddsrecorder| discards each truncated packet, so a recording made from such a capture usually has a few topics and
+endpoints and few or no samples.
+Take the capture again with an unlimited snapshot length, as described in :ref:`user_manual_capturing_traffic`.
+A truncated capture cannot be repaired.
 
 The discovery tables are populated but a topic has no table
 ===========================================================
 
 The topic appears in ``Topics`` and ``Endpoints``, yet ``DataTables`` names no table for it.
 
-* **No IDL file was given, or it does not declare the type.**
+* No IDL file was given, or it does not declare the type.
   |eddsrecorder| reads no type description from the wire, so ``-idl`` is the only source.
   The console says which of the two it was.
-* **The data type uses an unsupported construct.**
-  The console reports the unrecognized kind.
+* The data type uses an unsupported construct.
+  The console names the member that caused it.
   See :ref:`user_manual_data_types_unsupported`.
-* **No sample was captured.**
+* No sample was captured.
   Discovery is largely multicast while user samples are often unicast, so a capture point may see the announcements
   of a topic without seeing its data.
 
@@ -255,27 +254,28 @@ The topic table exists but some samples are missing
 * Samples large enough to be fragmented by RTPS travel in ``DATA_FRAG`` submessages, which are not processed.
 * The capture point did not see the transmission, for instance because the sample was sent unicast to a reader on
   another switch port.
+* The sample could not be decoded with the data type from ``-idl``, which the console reports.
+  It is still in ``Messages``.
 
 An IDL file is rejected
 =======================
 
 |eddsrecorder| prints ``Error parsing the IDL file`` and stops without processing the capture.
-The file must be valid IDL containing the type definitions; check that every type referenced by a struct is defined in
-the same file, and review the naming rules in :ref:`user_manual_usage_idl_naming_policy`.
+Check that the file is valid IDL and that every type a structure refers to is defined in the same file, and review
+the naming rules in :ref:`user_manual_usage_idl_naming_policy`.
 
 A previous recording disappeared
 ================================
 
-|eddsrecorder| does not append to an existing database: it empties the discovery tables and drops the topic tables of
-the file passed with ``-db`` before processing a capture.
+|eddsrecorder| does not append to an existing database.
+Before processing a capture it drops every table it owns in the file passed with ``-db``.
 Use a different file name for each capture you want to keep.
 
 The command exits 0 but the database is empty
 =============================================
 
 A run that processed the capture exits ``0`` even when the capture held no RTPS traffic, because an empty recording
-of an empty capture is a correct result rather than a failure.
-The ``Number of processed RTPS packets`` line is what distinguishes the two, and the causes of a count of zero are
-listed above.
-A capture that could not be read at all is a different matter and exits non-zero; see
-:ref:`user_manual_usage_exit_status`.
+of an empty capture is a correct result.
+Look at the ``Number of processed RTPS packets`` line to tell the two apart; the causes of a count of zero are listed
+above.
+A capture that could not be read at all exits with a non-zero status; see :ref:`user_manual_usage_exit_status`.
