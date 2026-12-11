@@ -87,13 +87,19 @@ class Checker:
         self.check(label, actual == expected, 'got %r, expected %r' % (actual, expected))
 
 
-def run_recorder(recorder, db_path, capture, queryable=False, idl=None):
-    """Record a capture and return the recorder's combined output."""
+def run_recorder(recorder, db_path, capture, queryable=False, idl=None, idl_include=None):
+    """Record a capture and return the recorder's combined output.
+
+    idl and idl_include take a single path or a list of them, each passed with its own flag and
+    in the order given.
+    """
     command = [recorder, '-db', db_path]
     if queryable:
         command.append('-queryable')
-    if idl:
-        command += ['-idl', idl]
+    for path in ([idl] if isinstance(idl, str) else (idl or [])):
+        command += ['-idl', path]
+    for path in ([idl_include] if isinstance(idl_include, str) else (idl_include or [])):
+        command += ['-idl-include', path]
     command.append(capture)
     completed = subprocess.run(command, capture_output=True, text=True)
     return completed.stdout + completed.stderr
@@ -882,6 +888,89 @@ def check_remaining_fixtures(checker, recorder, workdir, quick):
                       one(qdb, 'SELECT COUNT(*) FROM DataTables') > 0)
 
 
+def check_idl_paths(checker, recorder, workdir):
+    """-idl takes several files and directories, and -idl-include the directories of their includes.
+
+    Loading follows the rules of the DDS Pipe based tools: the first definition of a type wins, a
+    path or a type that cannot be loaded is reported and the rest are still used, and only loading
+    nothing at all stops the run.
+    """
+    print('\n== -idl with several paths, directories and include paths ==')
+
+    with open(HELLOWORLD_IDL) as handle:
+        helloworld = handle.read()
+
+    def helloworld_idl(db):
+        rows = query(db, "SELECT idl FROM Types WHERE name = 'HelloWorld'")
+        return rows[0][0] if rows else None
+
+    def write(path, text):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as handle:
+            handle.write(text)
+
+    # A directory: every .idl file under it is loaded, however deep, and nothing else is read.
+    directory = os.path.join(workdir, 'idl_directory')
+    write(os.path.join(directory, 'nested', 'deeper', 'HelloWorld.idl'), helloworld)
+    write(os.path.join(directory, 'Other.idl'), 'struct Other\n{\n    double value;\n};\n')
+    write(os.path.join(directory, 'README.txt'), 'struct NotIdl { this is not IDL;\n')
+
+    db = os.path.join(workdir, 'idl_directory.db')
+    output = run_recorder(recorder, db, HELLOWORLD, idl=directory)
+    checker.check('a directory: no error is logged', not errors(output), '; '.join(errors(output)[:2]))
+    checker.check('a directory: HelloWorld is loaded from its nested file',
+                  'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+
+    # Several paths, a file and a directory: the types of both are known.
+    other = os.path.join(workdir, 'other_only')
+    write(os.path.join(other, 'Other.idl'), 'struct Other\n{\n    double value;\n};\n')
+    db = os.path.join(workdir, 'idl_several.db')
+    output = run_recorder(recorder, db, HELLOWORLD, idl=[os.path.join(other, 'Other.idl'), HELLOWORLD_IDL])
+    checker.check('several paths: no error is logged', not errors(output), '; '.join(errors(output)[:2]))
+    checker.check('several paths: HelloWorld is loaded from the second one',
+                  'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+
+    # An include is resolved through -idl-include, and without it nothing can be loaded.
+    wrapper = os.path.join(workdir, 'wrapper', 'Wrapper.idl')
+    write(wrapper, '#include "HelloWorld.idl"\n\nstruct Wrapper\n{\n    HelloWorld hello;\n};\n')
+    include_dir = os.path.dirname(HELLOWORLD_IDL)
+
+    db = os.path.join(workdir, 'idl_include.db')
+    output = run_recorder(recorder, db, HELLOWORLD, idl=wrapper, idl_include=include_dir)
+    checker.check('-idl-include: no error is logged', not errors(output), '; '.join(errors(output)[:2]))
+    checker.check('-idl-include: the included HelloWorld is loaded',
+                  'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+    checker.equal('without -idl-include the include cannot be resolved, and nothing loads',
+                  exit_status(recorder, '-db', os.path.join(workdir, 'idl_no_include.db'),
+                              '-idl', wrapper, HELLOWORLD), 1)
+
+    # Best effort: a path that cannot be loaded is reported, and the others are still used.
+    missing = os.path.join(workdir, 'no_such_file.idl')
+    db = os.path.join(workdir, 'idl_missing.db')
+    output = run_recorder(recorder, db, HELLOWORLD, idl=[missing, HELLOWORLD_IDL])
+    checker.check('a missing path is reported',
+                  any('no_such_file.idl' in line for line in errors(output)), '; '.join(errors(output)[:3]))
+    checker.equal('a missing path does not stop the recording', packets(output), 147)
+    checker.check('a missing path: the other types are still loaded',
+                  'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+
+    # The first definition of a type wins, and a different one found later is reported.
+    renamed = os.path.join(workdir, 'renamed', 'HelloWorld.idl')
+    write(renamed, helloworld.replace('counter', 'renamed_counter'))
+    db = os.path.join(workdir, 'idl_first_wins.db')
+    output = run_recorder(recorder, db, HELLOWORLD, idl=[renamed, HELLOWORLD_IDL])
+    checker.check('the first definition of a type wins',
+                  'renamed_counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+    checker.check('a different later definition is reported',
+                  any('Ignoring the data type HelloWorld' in line for line in errors(output)),
+                  '; '.join(errors(output)[:3]))
+
+    # Usage errors: an include path is of no use without an IDL path to include from.
+    checker.equal('-idl-include without -idl exits 2',
+                  exit_status(recorder, '-idl-include', include_dir, HELLOWORLD), 2)
+    checker.equal('-idl-include without a value exits 2', exit_status(recorder, '-idl-include'), 2)
+
+
 def check_exit_status(checker, recorder, workdir):
     """The exit status has to tell a recording apart from a failure to make one.
 
@@ -975,6 +1064,7 @@ def main(argv=None):
         check_unions(checker, recorder, workdir)
         check_shape_capture(checker, recorder, workdir)
         check_remaining_fixtures(checker, recorder, workdir, args.quick)
+        check_idl_paths(checker, recorder, workdir)
         check_exit_status(checker, recorder, workdir)
     except Failure as failure:
         print('\nABORTED: %s' % failure, file=sys.stderr)
