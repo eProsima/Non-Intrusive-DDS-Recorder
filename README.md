@@ -73,15 +73,20 @@ your types.
 The command line syntax is:
 
 ```bash
-ni_ddsrecorder <pcap_file> [-db <database>] [-idl <file>] [-help]
+ni_ddsrecorder <pcap_file> [-db <database>] [-idl <path>]... [-idl-include <directory>]... [-help]
 ```
 
 * *< pcap_file >*: name of the file that the application will analyze.
 This file should be a PCAP format.
 * *-db < database >*: name of the SQLite file that will be created and used to store the translated RTPS messages.
 By default *eProsima Non-Intrusive DDS Recorder* creates the file `dump.db`.
-* *-idl < file >*: IDL file containing all data types used in the captured system if their typecodes are not being sent
-in the discovery phase.
+* *-idl < path >*: IDL file, or directory whose `.idl` files are all loaded, containing the data types used in the
+captured system.
+Directories need *Fast DDS Pro*: the public *Fast DDS* reports them as an error and loads nothing from them, so give
+every IDL file with its own `-idl` when building against it.
+It may be repeated, and a type keeps the definition of the first path that declares it.
+* *-idl-include < directory >*: directory where the files included by the IDL files are searched for.
+It may be repeated, and the directories are searched in order.
 * *-help*: Print help information.
 
 ## Available documentation

@@ -11,7 +11,8 @@ Usage
 
 .. code-block:: bash
 
-    ni_ddsrecorder <pcapFile> [-db <database>] [-mcap <file>] [-idl <file>] [-queryable] [-help]
+    ni_ddsrecorder <pcapFile> [-db <database>] [-mcap <file>] [-idl <path>]... [-idl-include <directory>]...
+                   [-queryable] [-help]
 
 .. _user_manual_usage_application_arguments:
 
@@ -46,12 +47,15 @@ Command-Line Parameters
         - Path of the SQLite file that will hold |br|
           the translated RTPS messages.
 
-    *   - IDL File
+    *   - IDL Path
         - ``-idl``
         - String
         -
         - IDL file describing the data types used |br|
-          in the captured system. |br|
+          in the captured system, or a directory |br|
+          whose ``.idl`` files are all loaded, |br|
+          however deep (*Fast DDS Pro* only). |br|
+          Repeat it to give several paths. |br|
           It is the only source of data types: |br|
           the RTPS traffic carries no type |br|
           description |eddsrecorder| reads. |br|
@@ -60,6 +64,16 @@ Command-Line Parameters
           and gets no per-topic table. |br|
           See |br|
           :ref:`user_manual_usage_idl_naming_policy`.
+
+    *   - IDL Include Path
+        - ``-idl-include``
+        - String
+        -
+        - Directory where the files included by |br|
+          the IDL files are searched for. |br|
+          Repeat it to give several directories, |br|
+          which are searched in that order. |br|
+          It requires at least one ``-idl``.
 
     *   - Queryable schema
         - ``-queryable``
@@ -195,12 +209,13 @@ Exit status
 
     *   - ``1``
         - The command line was understood but the work could not be carried out, |br|
-          for instance because the capture file could not be opened or the file |br|
-          given with ``-idl`` did not parse.
+          for instance because the capture file could not be opened or no data type |br|
+          could be loaded from the paths given with ``-idl``.
 
     *   - ``2``
-        - The command line was not understood: no capture file was named, or an |br|
-          option was given without its value.
+        - The command line was not understood: no capture file was named, an |br|
+          option was given without its value, or ``-idl-include`` was given |br|
+          without any ``-idl``.
 
 The number of packets recognized is still printed on the console, and a run that ends with status ``0`` may still
 have recorded nothing:
@@ -392,23 +407,64 @@ The ``_flat`` view does that join once, and reads like a single table:
 A note on IDL file naming policy
 ********************************
 
-The RTPS traffic carries no data type description that |eddsrecorder| reads, so an IDL file given through the
-``-idl`` argument is the only way to describe the types of a captured system.
-Without one the capture is still recorded in full, as :term:`CDR`, but ``Types.idl`` stays empty and ``-queryable``
+The RTPS traffic carries no data type description that |eddsrecorder| reads, so the IDL files given through the
+``-idl`` argument are the only way to describe the types of a captured system.
+Without them the capture is still recorded in full, as :term:`CDR`, but ``Types.idl`` stays empty and ``-queryable``
 produces no topic table.
-Two rules apply to that file:
+Two rules apply to those files:
 
 * **The struct name must match the type name announced on the wire.**
   |eddsrecorder| looks up the type by the ``dataType`` name found in the discovery messages.
   For example, if a topic is named ``SimpleDataTopic`` and its type is ``SimpleDataType``, the structure defining it in
   the IDL must be named ``SimpleDataType``.
 
-* **The file must declare every type you want described.**
-  It is parsed once, as a whole, and every structure, union, enumeration and alias in it is kept.
+* **The files must declare every type you want described.**
+  They are parsed once, as a whole, and every structure, union, enumeration and alias in them is kept.
   A topic whose type is not among them is recorded without a description, which is not an error.
 
 Member names are emitted as quoted SQL identifiers, so a member named after an SQLite keyword, such as ``index`` or
 ``order``, needs no renaming.
 
-If the file cannot be parsed, |eddsrecorder| prints ``Error parsing the IDL file`` and stops without processing the
-capture.
+.. _user_manual_usage_idl_paths:
+
+Several IDL files and directories
+=================================
+
+``-idl`` may be given more than once, and each value may be a file or a directory.
+A directory loads every file with the ``.idl`` extension under it, however deep, in path order.
+The files they include are searched in the directories given with ``-idl-include``, in the order they were given;
+the files under a directory passed to ``-idl`` also find the includes that sit in that directory.
+
+.. important::
+
+    **Loading a directory requires Fast DDS Pro.**
+    The IDL files are parsed by the |fastdds| library |eddsrecorder| is built with, and only *Fast DDS Pro* can take a
+    directory as a path.
+    The public |fastdds| takes every path as a single IDL file, so a directory is reported as an error and none of its
+    types is loaded, while the IDL files given one by one still load.
+    When a directory is the only ``-idl`` given, no data type is loaded at all and the run stops with exit status ``1``.
+    With the public |fastdds|, give every IDL file with its own ``-idl``.
+
+.. code-block:: bash
+
+    ni_ddsrecorder -db capture.db \
+        -idl types/HelloWorld.idl -idl more_types \
+        -idl-include common_idl \
+        capture.pcap
+
+Loading follows the same rules as the *DDS Pipe* based tools, such as *Fast DDS Spy* and
+*DDS Record & Replay*:
+
+* The paths are loaded in the order they were given, and a type declared more than once keeps its first definition.
+  A different definition of it found later is reported and left out.
+* Loading is best effort: a path that does not exist, a file that does not parse or a type that cannot be built is
+  reported as an ``ERROR`` line, and every type that could be loaded is still used.
+* If no data type at all can be loaded, |eddsrecorder| prints ``Error parsing the IDL files`` and stops without
+  processing the capture, with exit status ``1``.
+
+.. note::
+
+    The *DDS Pipe* based tools also offer an IDL ``priority`` option, which decides whether a type loaded from IDL
+    replaces the one discovered from the network.
+    |eddsrecorder| reads no type from the network, so the IDL types are always the ones used and there is no such
+    option.

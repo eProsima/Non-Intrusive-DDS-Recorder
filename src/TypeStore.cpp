@@ -127,49 +127,79 @@ TypeStore::TypeStore(
 }
 
 bool TypeStore::load(
-        const string& idl_file)
+        const vector<string>& idl_paths,
+        const vector<string>& include_paths)
 {
     const char* const METHOD_NAME = "load";
 
     types_.clear();
     idl_cache_.clear();
+    description_cache_.clear();
 
-    /*
-     * for_each_type_w_uri parses the document once and calls back for every declared type, which
-     * is what lets a file describing several types be given as a whole. The alternative,
-     * create_type_w_uri, would need the type name up front, and the type names only become known
-     * later, from the discovery traffic.
-     */
-    ReturnCode_t ret = DynamicTypeBuilderFactory::get_instance()->for_each_type_w_uri(
-        idl_file,
-        IncludePathSeq(),
-        [this](DynamicTypeBuilder::_ref_type builder) -> bool
-        {
-            if (builder)
+    const IncludePathSeq include_path_seq(include_paths.begin(), include_paths.end());
+
+    for (const string& idl_path : idl_paths)
+    {
+        /*
+         * for_each_type_w_uri parses the document once and calls back for every declared type, which
+         * is what lets a file describing several types be given as a whole. The alternative,
+         * create_type_w_uri, would need the type name up front, and the type names only become known
+         * later, from the discovery traffic. Given a directory, it does the same for every IDL file
+         * under it.
+         */
+        ReturnCode_t ret = DynamicTypeBuilderFactory::get_instance()->for_each_type_w_uri(
+            idl_path,
+            include_path_seq,
+            [this, &idl_path, METHOD_NAME](DynamicTypeBuilder::_ref_type builder) -> bool
             {
+                if (!builder)
+                {
+                    return true;
+                }
+
                 DynamicType::_ref_type type = builder->build();
 
-                if (type)
+                if (!type)
                 {
-                    types_[type->get_name().to_string()] = type;
+                    logError(log_, "Cannot build the data type %s from the IDL path %s",
+                    builder->get_name().to_string().c_str(), idl_path.c_str());
+                    // Keep going, so the rest of the document is still read.
+                    return true;
                 }
-            }
 
-            // Keep going even when one type failed to build, so the rest of the file is still read.
-            return true;
-        });
+                const string type_name = type->get_name().to_string();
+                map<string, DynamicType::_ref_type>::const_iterator loaded = types_.find(type_name);
 
-    if (RETCODE_OK != ret)
-    {
-        logError(log_, "Cannot parse the IDL file %s", idl_file.c_str());
-        types_.clear();
-        idl_cache_.clear();
-        return false;
+                // A type name keeps its first definition, so the order of the paths decides.
+                if (loaded != types_.end())
+                {
+                    if (!loaded->second->equals(type))
+                    {
+                        logError(log_, "Ignoring the data type %s from the IDL path %s, "
+                        "a different definition was already loaded", type_name.c_str(), idl_path.c_str());
+                    }
+
+                    return true;
+                }
+
+                logInfo(log_, "Loaded the data type %s from the IDL path %s", type_name.c_str(),
+                idl_path.c_str());
+
+                types_[type_name] = type;
+
+                return true;
+            });
+
+        // Fast DDS already logs the cause, and the types that could be loaded are still kept.
+        if (RETCODE_OK != ret)
+        {
+            logError(log_, "The IDL path %s could not be fully loaded", idl_path.c_str());
+        }
     }
 
     if (types_.empty())
     {
-        logError(log_, "The IDL file %s declares no data type", idl_file.c_str());
+        logError(log_, "No data type was loaded from the IDL paths");
         return false;
     }
 
