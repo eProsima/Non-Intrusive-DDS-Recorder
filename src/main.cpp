@@ -32,6 +32,11 @@ static constexpr int EXIT_OK = EXIT_SUCCESS;    /* the run did what was asked */
 static constexpr int EXIT_ERROR = EXIT_FAILURE; /* it could not be carried out */
 static constexpr int EXIT_USAGE = 2;            /* the command line was not understood */
 
+/* Set by src/CMakeLists.txt from project() in the top level CMakeLists.txt. */
+#ifndef DDSRECORDER_VERSION_STRING
+#error "DDSRECORDER_VERSION_STRING must be defined by the build"
+#endif // ifndef DDSRECORDER_VERSION_STRING
+
 void printHelp()
 {
     /* 80 colunms: */
@@ -44,6 +49,7 @@ void printHelp()
     {
         printf("                                     [-mcap <mcapfile>]\n");
     }
+    printf("                                     [-version]\n");
     printf("                                     [-help]\n");
     printf("Options:\n");
     printf("    <pcapFile>: The sniffer file to process (PCAP format required)\n");
@@ -61,7 +67,13 @@ void printHelp()
         printf("    -mcap <mcapfile>: Write an MCAP file instead of a database. Cannot be used\n");
         printf("              together with -db. No IDL file is required.\n");
     }
+    printf("    -version: Print the version and exit.\n");
     printf("    -help: Print help information.\n");
+}
+
+void printVersion()
+{
+    printf("ni_ddsrecorder version %s\n", DDSRECORDER_VERSION_STRING);
 }
 
 int main(
@@ -93,6 +105,11 @@ int main(
         if (strcmp(argv[i], "-help") == 0)
         {
             printHelp();
+            return EXIT_OK;
+        }
+        else if (strcmp(argv[i], "-version") == 0)
+        {
+            printVersion();
             return EXIT_OK;
         }
         else if (strcmp(argv[i], "-db") == 0)

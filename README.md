@@ -73,7 +73,7 @@ your types.
 The command line syntax is:
 
 ```bash
-ni_ddsrecorder <pcap_file> [-db <database>] [-idl <file>] [-help]
+ni_ddsrecorder <pcap_file> [-db <database>] [-idl <file>] [-version] [-help]
 ```
 
 * *< pcap_file >*: name of the file that the application will analyze.
@@ -82,6 +82,7 @@ This file should be a PCAP format.
 By default *eProsima Non-Intrusive DDS Recorder* creates the file `dump.db`.
 * *-idl < file >*: IDL file containing all data types used in the captured system if their typecodes are not being sent
 in the discovery phase.
+* *-version*: Print the version and exit.
 * *-help*: Print help information.
 
 ## Available documentation

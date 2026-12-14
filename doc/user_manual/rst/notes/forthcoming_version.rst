@@ -44,6 +44,8 @@ The vendor specific TypeCode parameter of the endpoint announcements is no longe
 from the file given with ``-idl``, which is the only source.
 A capture recorded without one is still complete: it simply carries no type description and gets no per-topic table.
 
+The new ``-version`` argument prints the version, as ``ni_ddsrecorder version X.Y.Z``, and exits.
+
 The exit status now reports the outcome of the run.
 Previously the same non-zero value was returned after a successful run and after a failure, so a script wrapping the
 application could not tell them apart.

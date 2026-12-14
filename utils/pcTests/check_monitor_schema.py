@@ -105,6 +105,12 @@ def exit_status(recorder, *args):
     return completed.returncode
 
 
+def stdout(recorder, *args):
+    """Run the recorder with these arguments and return what it printed on stdout."""
+    completed = subprocess.run([recorder] + list(args), capture_output=True, text=True)
+    return completed.stdout
+
+
 def packets(output):
     match = re.search(r'Number of processed RTPS packets:\s*(\d+)', output)
     return int(match.group(1)) if match else None
@@ -882,6 +888,16 @@ def check_remaining_fixtures(checker, recorder, workdir, quick):
                       one(qdb, 'SELECT COUNT(*) FROM DataTables') > 0)
 
 
+def project_version():
+    """The version project() declares in the top level CMakeLists.txt."""
+    with open(os.path.join(REPO, 'CMakeLists.txt')) as cmakelists:
+        match = re.search(r'^\s*project\s*\(\s*ni_ddsrecorder\s+VERSION\s+([0-9.]+)',
+                          cmakelists.read(), re.MULTILINE)
+    if match is None:
+        raise Failure('no project() version in CMakeLists.txt')
+    return match.group(1)
+
+
 def check_exit_status(checker, recorder, workdir):
     """The exit status has to tell a recording apart from a failure to make one.
 
@@ -898,6 +914,11 @@ def check_exit_status(checker, recorder, workdir):
                   exit_status(recorder, '-db', db, '-idl', HELLOWORLD_IDL, HELLOWORLD), 0)
 
     checker.equal('-help exits 0', exit_status(recorder, '-help'), 0)
+
+    # -version reports the version project() declares, which installers rely on.
+    checker.equal('-version exits 0', exit_status(recorder, '-version'), 0)
+    checker.equal('-version prints the project version',
+                  stdout(recorder, '-version').strip(), 'ni_ddsrecorder version %s' % project_version())
 
     # Usage errors: nothing was recorded, and the command line is the reason.
     checker.equal('no arguments exits 2', exit_status(recorder), 2)

@@ -38,7 +38,7 @@ TARGET = os.path.join(REPO, 'utils', 'pcTests', 'check_monitor_schema.py')
 
 # Calls whose result can only have come from a recorded database or the recorder's own output.
 OBSERVED_CALLS = {'query', 'one', 'tables', 'views', 'indices', 'packets', 'errors',
-                  'exit_status'}
+                  'exit_status', 'stdout'}
 
 # Assertions that deliberately check something else, keyed by the literal text of their label.
 ALLOWED = {

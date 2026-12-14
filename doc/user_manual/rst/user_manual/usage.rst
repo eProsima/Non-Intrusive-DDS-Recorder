@@ -12,7 +12,7 @@ Usage
 
 .. code-block:: bash
 
-    ni_ddsrecorder <pcapFile> [-db <database>] [-mcap <file>] [-idl <file>] [-queryable] [-help]
+    ni_ddsrecorder <pcapFile> [-db <database>] [-mcap <file>] [-idl <file>] [-queryable] [-version] [-help]
 
 .. _user_manual_usage_application_arguments:
 
@@ -87,6 +87,13 @@ Command line parameters
           raw CDR payload, so no data type is |br|
           needed. |br|
           See :ref:`user_manual_mcap_output`.
+
+    *   - Version
+        - ``-version``
+        -
+        -
+        - Print the version and exit, |br|
+          as ``ni_ddsrecorder version X.Y.Z``.
 
     *   - Help
         - ``-help``
@@ -188,7 +195,7 @@ Exit status
         - Meaning
 
     *   - ``0``
-        - The capture was processed, or ``-help`` was printed. |br|
+        - The capture was processed, or ``-help`` or ``-version`` was printed. |br|
           A capture holding no RTPS traffic also counts as success: it is a valid |br|
           input, and the recording it produces is empty.
 
