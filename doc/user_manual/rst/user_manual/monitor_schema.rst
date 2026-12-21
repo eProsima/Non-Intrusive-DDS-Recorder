@@ -7,53 +7,50 @@
 Default schema: Record & Replay
 ###############################
 
-This is the schema |eddsrecorder| writes unless told otherwise, so it needs no argument:
+Every database |eddsrecorder| writes contains this schema, whatever the arguments, so the simplest command already
+produces it:
 
 .. code-block:: bash
 
     ni_ddsrecorder -db session.db capture.pcap
 
-It is the same schema that *eProsima DDS Record & Replay* writes — the tables, the columns and the
-keys match it, with the single addition of the ``Types.idl`` column described below — so a recording
-is meant to be opened with the *eProsima DDS Monitor* and replayed with ``ddsreplayer``.
+It is the schema *eProsima DDS Record & Replay* writes.
+The tables, columns and keys match, with one addition, the ``Types.idl`` column described below, so a recording can
+be opened with the *eProsima DDS Monitor* and replayed with ``ddsreplayer``.
 
-The alternative is the queryable schema, one table per DDS Topic with one column per data type
-member, selected with ``-queryable`` and described in :ref:`user_manual_database_structure`.
+``-queryable`` adds more tables beside these, one per DDS Topic with one column per data type member, plus a few
+packet level tables.
+:ref:`user_manual_database_structure` describes them.
 
 .. _user_manual_monitor_schema_differences:
 
-***********************
-Why you might prefer it
-***********************
+**********************
+What this schema gives
+**********************
 
-The two schemas store the same traffic in opposite shapes.
-This one has a single ``Messages`` table in which the sample is stored as the untouched
-:term:`CDR` payload.
-The queryable schema deserializes every sample instead, and gives each DDS Topic a table whose
-columns are the members of its data type.
-
-That difference has three consequences worth knowing:
+All the samples go into a single ``Messages`` table, each one stored as the untouched :term:`CDR` payload.
+That has three consequences:
 
 * **No data type is required.**
-  Nothing is deserialized, so a topic is recorded even when no :term:`IDL` file describes it
-  and no IDL file was supplied. Under ``-queryable`` such a topic gets no table at all.
+  Nothing is deserialized, so a topic is recorded even when no :term:`IDL` file describes it.
+  The per-topic tables of ``-queryable`` need the data type, and a topic without one gets no table there.
 
 * **Any encapsulation is recorded.**
-  The queryable schema stores a sample only when it is encoded as plain CDR; this one stores the
-  bytes whatever their encapsulation, so extended CDR payloads are captured too.
+  The bytes are stored whatever their encapsulation, so a sample that the data type given with ``-idl`` cannot decode
+  is still recorded here.
 
 * **The recording can be replayed.**
-  ``ddsreplayer`` selects the samples that carry a payload, which the queryable schema cannot
-  provide.
+  ``ddsreplayer`` publishes the stored payloads again, byte for byte.
 
-What you give up is the ability to query individual members with SQL, since the payload is an opaque
-blob until something decodes it.
+What you give up is querying individual members with SQL, since the payload is an opaque blob until something decodes
+it.
+That is what ``-queryable`` adds.
 
 .. note::
 
-    ``-idl`` is not needed for this schema, but it is still honored.
-    When supplied it is used only to fill in the ``Types.idl`` column for topics whose data type was
-    not announced in the capture; it can never change the recorded payload.
+    This schema does not need ``-idl``, but uses it when given.
+    The data types it declares fill in the ``idl``, ``information`` and ``object`` columns of ``Types``; the recorded
+    payload is never affected.
 
 .. _user_manual_monitor_schema_tables:
 
@@ -61,8 +58,7 @@ blob until something decodes it.
 The tables
 **********
 
-Six tables are created, and no others.
-The discovery tables of the queryable schema are not written.
+Without ``-queryable``, these six tables are the whole database.
 
 .. list-table::
     :header-rows: 1
@@ -119,8 +115,8 @@ Messages table
 
     *   - ``data_json``
         - ``TEXT``
-        - Always empty: |eddsrecorder| never |br|
-          deserializes the sample.
+        - Always empty, since |eddsrecorder| |br|
+          never deserializes the sample here.
 
     *   - ``data_cdr``
         - ``BLOB``
@@ -142,7 +138,7 @@ Messages table
 
     *   - ``key``
         - ``TEXT``
-        - Always ``{}``: the instance key would |br|
+        - Always empty: the instance key would |br|
           require decoding the sample.
 
     *   - ``log_time``
@@ -159,12 +155,12 @@ Messages table
 
 .. important::
 
-    ``(writer_guid, sequence_number)`` is the primary key, which removes duplicates for free.
-    A sample that appears several times in the capture, because it was seen both as multicast and as
-    unicast or because the writer repaired it, is stored once.
-    A row count is therefore a count of distinct samples, unlike the queryable schema where each row
-    is one observed transmission.
-    Compare :ref:`user_manual_querying_database_samples`.
+    ``(writer_guid, sequence_number)`` is the primary key, so duplicates are removed on insertion.
+    A sample that appears several times in the capture, because it was seen both as multicast and as unicast or
+    because the writer repaired it, is stored once.
+    A row count is therefore a count of distinct samples.
+    To count transmissions, use the ``MessagesCapture`` table that ``-queryable`` adds; see
+    :ref:`user_manual_querying_database_samples`.
 
 Topics and Types tables
 =======================
@@ -179,22 +175,25 @@ Topics and Types tables
     *   - ``Topics.name`` |br|
           ``Topics.type``
         - Name of the DDS Topic and of its data type, as announced. |br|
-          Unlike the queryable schema, the topic name is stored |br|
-          verbatim and is never used as an SQL identifier, so none |br|
-          of the character substitutions described in |br|
-          :ref:`user_manual_database_structure_table_names` apply.
+          The topic name is stored verbatim and never used as an |br|
+          SQL identifier, so none of the character substitutions |br|
+          described in :ref:`user_manual_database_structure_table_names` |br|
+          apply.
 
     *   - ``Topics.qos``
-        - The *DDS Record & Replay* default policies. |br|
-          |eddsrecorder| extracts no QoS from the discovery traffic.
+        - The QoS of the topic, in the YAML format *DDS Record & Replay* |br|
+          uses: ``reliability``, ``durability`` and ``ownership`` as |br|
+          announced in the discovery traffic, and ``keyed``. |br|
+          See :ref:`user_manual_limitations_entities` for what each |br|
+          one can and cannot express.
 
     *   - ``Types.name``
         - Name of the data type.
 
     *   - ``Types.idl``
-        - The data type rendered as IDL, whether it was announced |br|
-          in the capture or described in the file given with |br|
-          ``-idl``. Empty when neither provided it. |br|
+        - The data type rendered as IDL, from the file given with |br|
+          ``-idl``. Empty when that file does not declare it, or |br|
+          when no file was given. |br|
           Nothing in the tool reads it back. |br|
           **This column does not exist in a recording made by** |br|
           **DDS Record & Replay**; see the note below.
@@ -216,23 +215,19 @@ Topics and Types tables
 
 .. note::
 
-    ``Types.idl`` is the one place where this schema departs from the one *DDS Record & Replay*
-    writes.
-    The two columns that schema has for type information expect base64 of a serialized
-    ``TypeIdentifier`` or ``TypeObject``, so the IDL text, which is what a reader of the recording
-    wants to see, gets a column of its own.
-    The addition is harmless to other tools: a reader that selects the original columns by name
-    never sees it, and the column has a default so that a writer unaware of it can still insert a
-    type.
+    ``Types.idl`` is the one place where this schema departs from the one *DDS Record & Replay* writes.
+    The two type columns of that schema hold base64 of a serialized ``TypeIdentifier`` or ``TypeObject``, so the IDL
+    text, which is what a person reading the recording wants to see, gets a column of its own.
+    Other tools are not affected: a reader that selects the original columns by name never sees it, and the column has
+    a default so that a writer unaware of it can still insert a type.
 
 .. note::
 
-    A ``TypeObject`` names the types of its members by ``TypeIdentifier`` rather than describing
-    them, so a data type built from other types cannot be rebuilt from its own row alone.
-    Every type it is built from therefore gets a row of its own, named ``__dep__/`` followed by its
-    own ``TypeIdentifier``, exactly as *DDS Record & Replay* names them.
-    Those rows are fragments of a data type rather than data types a DDS Topic uses: no ``Topics``
-    row ever names one, and a tool looking a topic's data type up skips them.
+    A ``TypeObject`` refers to the types of its members by their ``TypeIdentifier`` instead of describing them, so a
+    data type built from other types cannot be rebuilt from its own row alone.
+    Each type it is built from therefore gets its own row, named ``__dep__/`` followed by its ``TypeIdentifier``,
+    which is how *DDS Record & Replay* names them.
+    No ``Topics`` row ever names one of those rows, and a tool looking up the data type of a topic skips them.
 
 .. _user_manual_monitor_schema_querying:
 
@@ -240,8 +235,7 @@ Topics and Types tables
 Querying
 ********
 
-The recording is still an ordinary SQLite file.
-Listing what was captured needs no type information:
+The recording is an ordinary SQLite file, and listing what was captured needs no type information:
 
 .. code-block:: sql
 
@@ -250,8 +244,7 @@ Listing what was captured needs no type information:
     GROUP BY t.name, t.type
     ORDER BY samples DESC;
 
-The payload itself is opaque to SQL, but its size is not, which is often enough to characterize
-traffic:
+SQL cannot see inside the payload, but it can see its size, which is often enough to characterize the traffic:
 
 .. code-block:: sql
 
@@ -259,5 +252,5 @@ traffic:
            MAX(data_cdr_size) AS max_bytes, SUM(data_cdr_size) AS total_bytes
     FROM Messages GROUP BY topic;
 
-To read the values inside a sample, open the database with the *DDS Monitor*, or decode ``data_cdr``
-with the type support generated from the corresponding IDL.
+To read the values inside a sample, record with ``-queryable``, open the database with the *DDS Monitor*, or decode
+``data_cdr`` with the type support generated from the corresponding IDL.

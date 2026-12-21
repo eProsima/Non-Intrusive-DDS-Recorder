@@ -7,14 +7,15 @@
 Supported data types
 ####################
 
-This section describes the IDL constructs that |eddsrecorder| supports and how each of them is mapped to the generated
-SQL schema.
+This section describes the IDL constructs that |eddsrecorder| supports and how each of them maps to the tables it
+creates.
 
 .. note::
 
-    All of this applies to the ``-queryable`` schema only, since it is the one that deserializes the
-    samples into columns. The default schema stores every sample as a raw :term:`CDR` payload and is
-    therefore indifferent to the data type; see :ref:`user_manual_monitor_schema`.
+    All of this applies to the per-topic tables of ``-queryable`` only, since they are the ones that deserialize the
+    samples into columns.
+    ``Messages`` stores every sample as a raw :term:`CDR` payload whatever its data type; see
+    :ref:`user_manual_monitor_schema`.
 
 .. _user_manual_data_types_basic_types:
 
@@ -22,88 +23,72 @@ SQL schema.
 Basic types
 ***********
 
-For each basic type field in a DDS Topic, |eddsrecorder| creates a column in the corresponding topic table using the
-same name and a compatible SQLite type.
+Each basic type member of a data type becomes a column of the topic table, with the same name and one of the three
+SQLite storage classes.
 
 .. list-table:: IDL to SQLite type mapping (basic types)
     :header-rows: 1
-    :widths: 30 30 40
+    :widths: 30 20 50
 
     *   - IDL basic type
-        - SQL field type
+        - SQL column type
         - Notes
 
-    *   - ``octet``
-        - ``TINYINT``
+    *   - ``boolean``
+        - ``INTEGER``
+        - Stored as ``0`` or ``1``.
+
+    *   - ``octet``, ``int8``, ``uint8``
+        - ``INTEGER``
         -
 
-    *   - ``short``
-        - ``SMALLINT``
+    *   - ``short``, ``unsigned short``
+        - ``INTEGER``
         -
 
-    *   - ``unsigned short``
-        - ``SMALLINT UNSIGNED``
+    *   - ``long``, ``unsigned long``
+        - ``INTEGER``
         -
 
-    *   - ``long``
-        - ``INT``
+    *   - ``long long``, |br|
+          ``unsigned long long``
+        - ``INTEGER``
         -
 
-    *   - ``unsigned long``
-        - ``INT UNSIGNED``
-        -
+    *   - ``char``, ``wchar``
+        - ``INTEGER``
+        - Stored as the character code. |br|
+          ``char(ch)`` turns it back into text.
 
-    *   - ``long long``
-        - ``BIGINT``
-        -
-
-    *   - ``unsigned long long``
-        - ``BIGINT UNSIGNED``
-        -
-
-    *   - ``char``
-        - ``CHARACTER(1)``
+    *   - ``float``, ``double``
+        - ``REAL``
         -
 
     *   - ``string``
         - ``TEXT``
         -
 
-    *   - ``float``
-        - ``FLOAT``
-        -
+    *   - ``enum``
+        - ``INTEGER``
+        - Stored as the numeric value of |br|
+          the enumerator, not its name.
 
-    *   - ``double``
-        - ``DOUBLE``
-        -
-
-    *   - ``boolean``
-        - ``TINYINT``
-        - Stored as ``0`` or ``1``.
-
-    *   - ``enumeration``
-        - ``TEXT``
-        - Stored as the name of the |br|
-          enumerator, not its ordinal.
-
-.. note::
-
-    SQLite does not enforce column types, so the declared types above act as documentation of the original IDL type
-    rather than as a constraint.
-    The width of an integer column, for instance, tells you how to interpret the value, but SQLite will happily store
-    whatever |eddsrecorder| writes into it.
+The column type does not record the original IDL type, but ``Types.idl`` does, so check it when you need to know the
+width of a value or whether it is signed.
 
 .. _user_manual_data_types_unsupported:
 
-Unsupported basic types
-=======================
+Unsupported types
+=================
 
-The following IDL basic types have no mapping in this release.
-A topic whose data type uses one of them is reported on the console as an unrecognized kind and the topic is not
-recorded:
+The following IDL types have no column representation in this release:
 
 * ``long double``
-* ``wchar`` and ``wstring``
+* ``wstring``
+* maps, bitsets and bitmasks
+
+If a data type uses any of them, its topic gets no table and the console says which member caused it.
+The samples are still recorded as :term:`CDR` in ``Messages``.
 
 .. _user_manual_data_types_sequences_arrays:
 
@@ -111,34 +96,25 @@ recorded:
 Sequences and arrays
 ********************
 
-|eddsrecorder| supports sequences and multidimensional arrays of basic types.
+A SQL row cannot hold a variable number of values, so every sequence or array member gets an auxiliary table of its
+own, with one row per element.
+The table is named after the main table of the topic and the member, for example ``Data_Foo_myArray``, and
+``DataTables`` records the name under the member path.
 
-.. note::
+Each auxiliary table has these columns:
 
-    Future releases will include support for sequences and arrays of user types.
-    Sequences and arrays of ``string`` are not recorded either: the column is created but the element values are not
-    stored.
+* ``writer_guid`` and ``sequence_number``, the same key as the main table, identifying the sample the element belongs
+  to.
+* One index column per dimension, named ``index_0``, ``index_1``, ... ``index_N``.
+  An array declared ``long m[4][3]`` therefore gets ``index_0`` and ``index_1``, while a sequence always gets a single
+  ``index_0``.
+* ``value``, holding the element when it is a basic type or a string, typed according to
+  :ref:`the basic type mapping <user_manual_data_types_basic_types>`.
+  When the element is a structure, its members are flattened into columns instead, following the same rules as
+  the main table.
 
-Because a SQL row cannot hold a variable number of values, these fields are stored out of line.
-For each sequence or array, |eddsrecorder| creates:
-
-* An integer column in the topic table named ``<Array/SequenceName>_id``, which links a sample to its elements.
-* An auxiliary table named ``<TopicName>_<Array/SequenceName>`` to store the elements themselves, with this schema:
-
-  * ``<Array/SequenceName>_id``: integer column matching the one in the main table.
-  * One integer index column per dimension, named ``index_0``, ``index_1``, ... ``index_N``.
-    An array declared ``long m[4][3]`` therefore gets ``index_0`` and ``index_1``, while a sequence always gets a
-    single ``index_0``.
-  * ``value``: the element value, typed according to
-    :ref:`the basic type mapping <user_manual_data_types_basic_types>`.
-
-To view the topic samples data including an array or sequence field, an SQL query can be used:
-
-.. code-block:: sql
-
-    SELECT * FROM <TopicName>
-        INNER JOIN <TopicName>_<Array/SequenceName>
-        ON <TopicName>.<Array/SequenceName>_id = <TopicName>_<Array/SequenceName>.<Array/SequenceName>_id;
+A collection whose elements are collections, or structures that contain a collection, cannot be represented this
+way, and the topic gets no table.
 
 Example
 =======
@@ -152,7 +128,7 @@ Consider a ``Foo`` topic with the following data type:
         long myArray[10];
     };
 
-|eddsrecorder| would generate the following tables:
+|eddsrecorder| generates the following tables:
 
 .. list-table::
     :header-rows: 1
@@ -170,7 +146,7 @@ Consider a ``Foo`` topic with the following data type:
 
 Each ``Foo`` sample produces one row in ``Data_Foo`` and ten rows in ``Data_Foo_myArray``, with ``index_0`` running
 from ``0`` to ``9``.
-Both tables carry the same key, so the values of ``myArray`` for a given sample are read by joining on it:
+Both tables carry the same key, so the values of ``myArray`` for a given sample are read by filtering on it:
 
 .. code-block:: sql
 
@@ -181,22 +157,20 @@ Both tables carry the same key, so the values of ``myArray`` for a given sample 
 
 .. _user_manual_data_types_internal_structures:
 
-*******************
-Internal Structures
-*******************
+*****************
+Nested structures
+*****************
 
-Nested structures are flattened into the topic table.
-|eddsrecorder| creates a column for each field of the inner structure, prefixing the field name with the inner
-structure member name:
+A nested structure is flattened into the table of the structure that contains it.
+Each of its members becomes a column named after the member that holds the structure, followed by the member name:
 
 .. code-block:: text
 
-    <InnerStructureName>_<FieldName>
+    <MemberName>_<FieldName>
 
-The prefixes accumulate, so a member nested two levels deep yields
-``<OuterMemberName>_<InnerMemberName>_<FieldName>``.
-A variable length field inside a nested structure follows the same rule: its auxiliary table is named
-``Data_<TopicName>_<InnerStructureName>_<FieldName>``.
+The prefixes add up, so a member nested two levels deep becomes ``<OuterMember>_<InnerMember>_<FieldName>``.
+A sequence or array inside a nested structure follows the same rule: its auxiliary table is named
+``Data_<TopicName>_<MemberName>_<FieldName>``.
 
 Example
 =======
@@ -215,13 +189,13 @@ Consider the following IDL:
         MyInnerStruct myIS;
     }; /* This is the type we will use for the topic */
 
-|eddsrecorder| creates the following fields for the topic table:
+|eddsrecorder| creates these columns in the topic table:
 
-.. list-table:: Inner structure example - topic fields
+.. list-table:: Nested structure example: topic table columns
     :header-rows: 1
 
-    *   - Table field
-        - Field type
+    *   - Column
+        - Column type
 
     *   - ``writer_guid``
         - ``TEXT``
@@ -230,10 +204,10 @@ Consider the following IDL:
         - ``INTEGER``
 
     *   - ``id``
-        - ``INT``
+        - ``INTEGER``
 
     *   - ``myIS_counter``
-        - ``INT``
+        - ``INTEGER``
 
     *   - ``myIS_message``
         - ``TEXT``
@@ -244,22 +218,22 @@ Consider the following IDL:
 Unions
 ******
 
-A union is flattened much like a nested structure: |eddsrecorder| creates a column for each member of the union,
-prefixing the member name with the union member name:
+A union is flattened like a nested structure: each of its branches becomes a column named after the member that holds
+the union, followed by the branch name:
 
 .. code-block:: text
 
-    <UnionName>_<FieldName>
+    <MemberName>_<BranchName>
 
-It also creates a discriminator column:
+It also gets a discriminator column:
 
 .. code-block:: text
 
-    <UnionName>_discriminator
+    <MemberName>_discriminator
 
-The discriminator holds the value that selected the active member for that sample, so it is the column to read to know
-which of the other columns is meaningful.
-The columns belonging to the members that were not selected are set to ``NULL``.
+The discriminator holds the value that selected the branch of each sample, so it tells you which of the other columns
+holds data.
+The columns of the branches that were not selected are ``NULL``.
 
 Example
 =======
@@ -280,13 +254,13 @@ Consider the following IDL:
         MyUnion myU;
     }; /* This is the type we will use for the topic */
 
-|eddsrecorder| creates the following fields for the topic table:
+|eddsrecorder| creates these columns in the topic table:
 
-.. list-table:: Union example - topic fields
+.. list-table:: Union example: topic table columns
     :header-rows: 1
 
-    *   - Table field
-        - Field type
+    *   - Column
+        - Column type
 
     *   - ``writer_guid``
         - ``TEXT``
@@ -295,21 +269,28 @@ Consider the following IDL:
         - ``INTEGER``
 
     *   - ``id``
-        - ``INT``
+        - ``INTEGER``
 
     *   - ``myU_discriminator``
-        - ``INT``
+        - ``INTEGER``
 
     *   - ``myU_counter``
-        - ``INT``
+        - ``INTEGER``
 
     *   - ``myU_message``
         - ``TEXT``
 
 A sample carrying ``counter`` is stored with ``myU_discriminator`` set to ``1``, ``myU_counter`` set to the value, and
 ``myU_message`` set to ``NULL``.
-Selecting only the samples that used a given branch is therefore a matter of filtering on the discriminator:
+To select only the samples that used a given branch, filter on the discriminator:
 
 .. code-block:: sql
 
     SELECT sequence_number, myU_counter FROM Data_MyTopic WHERE myU_discriminator = 1;
+
+.. warning::
+
+    The IDL parser drops the dimensions of an array declared inline in a union branch: ``case 1: float values[10];``
+    is read as a single ``float``, with no error.
+    Declare the array through a ``typedef`` instead, as in ``typedef float FloatArray[10];`` followed by
+    ``case 1: FloatArray values;``.

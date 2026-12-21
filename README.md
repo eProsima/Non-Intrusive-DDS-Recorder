@@ -55,17 +55,14 @@ In order to get all the traffic in your network you should sniff your switch deb
 the traffic directed to the node where the sniffer is running.
 Future releases will include a built-in sniffer to process the network packets in real time.
 
-DDS uses an automatic discovery process to discover all the DDS entities in your network including your topic data
-types.
-*eProsima Non-Intrusive DDS Recorder* analyzes the discovery traffic to build a set of tables in a database using your
-data types schema to store the DDS user data traffic later.
+DDS uses an automatic discovery process to discover all the DDS entities in your network.
+*eProsima Non-Intrusive DDS Recorder* analyzes the discovery traffic to learn which DDS Topics exist and which endpoints
+write them, and stores every user data sample in a database that follows the *eProsima DDS Record & Replay* schema.
+Each sample is stored as its raw CDR payload, so no data type is needed to record it.
 
-To get the data type information *eProsima Non-Intrusive DDS Recorder* searchs for the data type definition ( Typecode)
-in the discovery messages.
-It is important to note that not all the available DDS implementations send the typecode information (see supported DDS
-implementations in the release notes).
-Future releases of *eProsima Non-Intrusive DDS Recorder* will allow the use of an IDL file to generate the typecode of
-your types.
+The data types are not read from the discovery messages: their only source is an IDL file passed with `-idl`.
+With it, the recording also carries the description of each data type, and `-queryable` can decode every sample into a
+table of its own DDS Topic, with one column per data type member.
 
 ## Usage
 
@@ -73,15 +70,21 @@ your types.
 The command line syntax is:
 
 ```bash
-ni_ddsrecorder <pcap_file> [-db <database>] [-idl <file>] [-help]
+ni_ddsrecorder <pcap_file> [-db <database>] [-idl <file>] [-queryable] [-mcap <file>] [-version] [-help]
 ```
 
 * *< pcap_file >*: name of the file that the application will analyze.
 This file should be a PCAP format.
 * *-db < database >*: name of the SQLite file that will be created and used to store the translated RTPS messages.
 By default *eProsima Non-Intrusive DDS Recorder* creates the file `dump.db`.
-* *-idl < file >*: IDL file containing all data types used in the captured system if their typecodes are not being sent
-in the discovery phase.
+* *-idl < file >*: IDL file containing the data types used in the captured system.
+It is the only source of data types; without it the samples are still recorded, but carry no type description.
+* *-queryable*: besides the *DDS Record & Replay* tables, store each sample in a table of its own DDS Topic, with one
+column per data type member.
+Needs `-idl` to know the data types.
+* *-mcap < file >*: write an MCAP file instead of a database.
+It cannot be combined with `-db`, and is only available when the application was built with MCAP support.
+* *-version*: Print the version and exit.
 * *-help*: Print help information.
 
 ## Available documentation
