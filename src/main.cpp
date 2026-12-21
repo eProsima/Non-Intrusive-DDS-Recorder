@@ -39,7 +39,7 @@ static constexpr int EXIT_USAGE = 2;            /* the command line was not unde
 
 void printHelp()
 {
-    /* 80 colunms: */
+    /* 80 columns: */
     /*      12345678901234567890123456789012345678901234567890123456789012345678901234567890*/
     printf("ni_ddsrecorder usage: ni_ddsrecorder [<pcapFile>]\n");
     printf("                                     [-db <database>]\n");
