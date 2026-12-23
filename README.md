@@ -70,7 +70,8 @@ table of its own DDS Topic, with one column per data type member.
 The command line syntax is:
 
 ```bash
-ni_ddsrecorder <pcap_file> [-db <database>] [-idl <path>] [-queryable] [-mcap <file>] [-version] [-help]
+ni_ddsrecorder <pcap_file> [-db <database>] [-idl <path>]... [-idl-include <directory>]... [-queryable] [-mcap <file>]
+               [-version] [-help]
 ```
 
 * *< pcap_file >*: name of the file that the application will analyze.

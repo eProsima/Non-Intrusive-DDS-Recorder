@@ -51,6 +51,20 @@ ALLOWED = {
 }
 
 
+def own_returns(function):
+    """Yields the return statements of a function, leaving out those of the functions, lambdas
+    and classes nested in it: an inner function that returns a query result says nothing about
+    what the outer one returns."""
+    pending = list(function.body)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        if isinstance(node, ast.Return) and node.value is not None:
+            yield node
+        pending.extend(ast.iter_child_nodes(node))
+
+
 class Tracker(ast.NodeVisitor):
     """Collects the names that hold something read back from a recording."""
 
@@ -61,8 +75,7 @@ class Tracker(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
         self.generic_visit(node)
-        if any(isinstance(sub, ast.Return) and sub.value is not None
-               and self.uses_observed(sub.value) for sub in ast.walk(node)):
+        if any(self.uses_observed(ret.value) for ret in own_returns(node)):
             self.observed_functions.add(node.name)
 
     def visit_Assign(self, node):

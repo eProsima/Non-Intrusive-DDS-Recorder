@@ -12,7 +12,8 @@ Usage
 
 .. code-block:: bash
 
-    ni_ddsrecorder <pcapFile> [-db <database>] [-mcap <file>] [-idl <path>] [-queryable] [-version] [-help]
+    ni_ddsrecorder <pcapFile> [-db <database>] [-mcap <file>] [-idl <path>]... [-idl-include <directory>]...
+                   [-queryable] [-version] [-help]
 
 .. _user_manual_usage_application_arguments:
 
