@@ -80,11 +80,12 @@ jobs:
       - name: Check the suite for assertions that cannot fail
         run: python3 src/ni_ddsrecorder/utils/pcTests/check_assertions.py
 
+      # ni_ddsrecorder.repos builds the public Fast DDS, which loads no directory given with -idl.
       - name: Run the regression suite
         shell: bash
         run: |
           source install/setup.sh
-          python3 src/ni_ddsrecorder/utils/pcTests/check_monitor_schema.py
+          python3 src/ni_ddsrecorder/utils/pcTests/check_monitor_schema.py --no-idl-directories
 
   windows:
     name: windows
@@ -310,8 +311,10 @@ jobs:
       - name: Check the suite for assertions that cannot fail
         run: python src\ni_ddsrecorder\utils\pcTests\check_assertions.py
 
+      # The public Fast DDS loads no directory given with -idl, and -idl-include needs MSVC's cl,
+      # which is not on PATH in this step, as its preprocessor.
       - name: Run the regression suite
         shell: cmd
         run: |
           call install\setup.bat
-          python src\ni_ddsrecorder\utils\pcTests\check_monitor_schema.py
+          python src\ni_ddsrecorder\utils\pcTests\check_monitor_schema.py --no-idl-directories --no-idl-preprocessor

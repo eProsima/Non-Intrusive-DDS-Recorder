@@ -86,6 +86,29 @@ void printVersion()
     printf("ni_ddsrecorder version %s\n", DDSRECORDER_VERSION_STRING);
 }
 
+/*
+ * Whether an argument is one of the options. An option that takes a value must not take one of
+ * these as its value: "-idl-include -queryable" would otherwise use -queryable as a directory and
+ * silently record without the queryable tables.
+ */
+static bool is_option(
+        const char* arg)
+{
+    static const char* const options[] = {
+        "-help", "-version", "-db", "-queryable", "-mcap", "-idl", "-idl-include"
+    };
+
+    for (const char* option : options)
+    {
+        if (strcmp(arg, option) == 0)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 int main(
         int argc,
         char * argv[])
@@ -125,7 +148,7 @@ int main(
         }
         else if (strcmp(argv[i], "-db") == 0)
         {
-            if (i + 1 < argc)
+            if (i + 1 < argc && !is_option(argv[i + 1]))
             {
                 db = argv[++i];
                 db_given = true;
@@ -142,7 +165,7 @@ int main(
         }
         else if (strcmp(argv[i], "-mcap") == 0)
         {
-            if (i + 1 < argc)
+            if (i + 1 < argc && !is_option(argv[i + 1]))
             {
                 mcap_file = argv[++i];
             }
@@ -154,7 +177,7 @@ int main(
         }
         else if (strcmp(argv[i], "-idl") == 0)
         {
-            if (i + 1 < argc)
+            if (i + 1 < argc && !is_option(argv[i + 1]))
             {
                 idl_paths.push_back(argv[++i]);
             }
@@ -166,7 +189,7 @@ int main(
         }
         else if (strcmp(argv[i], "-idl-include") == 0)
         {
-            if (i + 1 < argc)
+            if (i + 1 < argc && !is_option(argv[i + 1]))
             {
                 idl_include_paths.push_back(argv[++i]);
             }

@@ -903,12 +903,19 @@ def project_version():
         raise Failure('no project() version in CMakeLists.txt')
     return match.group(1)
 
-def check_idl_paths(checker, recorder, workdir):
+def check_idl_paths(checker, recorder, workdir, idl_directories=True, idl_preprocessor=True):
     """-idl takes several files and directories, and -idl-include the directories of their includes.
 
     Loading follows the rules of the DDS Pipe based tools: the first definition of a type wins, a
     path or a type that cannot be loaded is reported and the rest are still used, and only loading
     nothing at all stops the run.
+
+    Two of these depend on the Fast DDS the recorder is built against rather than on the recorder.
+    Directories are loaded only by Fast DDS Pro; the public Fast DDS reports one as a path it
+    cannot read, so with idl_directories False the directory is checked to be reported and the
+    paths beside it still loaded, as the help text says.  -idl-include runs an external
+    preprocessor, cpp or MSVC's cl, which has to be on PATH; with idl_preprocessor False the
+    checks that need it are skipped.
     """
     print('\n== -idl with several paths, directories and include paths ==')
 
@@ -916,6 +923,10 @@ def check_idl_paths(checker, recorder, workdir):
         helloworld = handle.read()
 
     def helloworld_idl(db):
+        # A run that loads nothing exits before creating the database: that is a failed check,
+        # not a reason to abort the whole suite.
+        if not os.path.exists(db):
+            return None
         rows = query(db, "SELECT idl FROM Types WHERE name = 'HelloWorld'")
         return rows[0][0] if rows else None
 
@@ -931,10 +942,23 @@ def check_idl_paths(checker, recorder, workdir):
     write(os.path.join(directory, 'README.txt'), 'struct NotIdl { this is not IDL;\n')
 
     db = os.path.join(workdir, 'idl_directory.db')
-    output = run_recorder(recorder, db, HELLOWORLD, idl=directory)
-    checker.check('a directory: no error is logged', not errors(output), '; '.join(errors(output)[:2]))
-    checker.check('a directory: HelloWorld is loaded from its nested file',
-                  'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+    if idl_directories:
+        output = run_recorder(recorder, db, HELLOWORLD, idl=directory)
+        checker.check('a directory: no error is logged', not errors(output),
+                      '; '.join(errors(output)[:2]))
+        checker.check('a directory: HelloWorld is loaded from its nested file',
+                      'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+    else:
+        # Without directory support, a directory is a path that cannot be loaded, like a missing
+        # file: it is reported, and a file given beside it is still used.
+        checker.equal('a directory alone, unsupported: nothing loads and the run fails',
+                      exit_status(recorder, '-db', db, '-idl', directory, HELLOWORLD), 1)
+        output = run_recorder(recorder, db, HELLOWORLD, idl=[directory, HELLOWORLD_IDL])
+        checker.check('a directory, unsupported: it is reported',
+                      any('idl_directory' in line for line in errors(output)),
+                      '; '.join(errors(output)[:3]))
+        checker.check('a directory, unsupported: the file beside it is still loaded',
+                      'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
 
     # Several paths, a file and a directory: the types of both are known.
     other = os.path.join(workdir, 'other_only')
@@ -951,10 +975,14 @@ def check_idl_paths(checker, recorder, workdir):
     include_dir = os.path.dirname(HELLOWORLD_IDL)
 
     db = os.path.join(workdir, 'idl_include.db')
-    output = run_recorder(recorder, db, HELLOWORLD, idl=wrapper, idl_include=include_dir)
-    checker.check('-idl-include: no error is logged', not errors(output), '; '.join(errors(output)[:2]))
-    checker.check('-idl-include: the included HelloWorld is loaded',
-                  'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+    if idl_preprocessor:
+        output = run_recorder(recorder, db, HELLOWORLD, idl=wrapper, idl_include=include_dir)
+        checker.check('-idl-include: no error is logged', not errors(output),
+                      '; '.join(errors(output)[:2]))
+        checker.check('-idl-include: the included HelloWorld is loaded',
+                      'counter' in (helloworld_idl(db) or ''), repr(helloworld_idl(db)))
+    else:
+        print('  skip -idl-include loading: no preprocessor on PATH (--no-idl-preprocessor)')
     checker.equal('without -idl-include the include cannot be resolved, and nothing loads',
                   exit_status(recorder, '-db', os.path.join(workdir, 'idl_no_include.db'),
                               '-idl', wrapper, HELLOWORLD), 1)
@@ -984,6 +1012,11 @@ def check_idl_paths(checker, recorder, workdir):
     checker.equal('-idl-include without -idl exits 2',
                   exit_status(recorder, '-idl-include', include_dir, HELLOWORLD), 2)
     checker.equal('-idl-include without a value exits 2', exit_status(recorder, '-idl-include'), 2)
+    # An option is never taken as the value of the one before it, which would drop it silently.
+    checker.equal('-idl-include followed by an option exits 2',
+                  exit_status(recorder, '-idl', HELLOWORLD_IDL, '-idl-include', '-queryable', HELLOWORLD), 2)
+    checker.equal('-idl followed by an option exits 2',
+                  exit_status(recorder, '-idl', '-queryable', HELLOWORLD), 2)
 
 
 def check_exit_status(checker, recorder, workdir):
@@ -1057,6 +1090,12 @@ def main(argv=None):
                         help='keep the generated databases for inspection')
     parser.add_argument('-q', '--quick', action='store_true',
                         help='skip arrays and sequences, the two that write the most rows')
+    parser.add_argument('--no-idl-directories', action='store_true',
+                        help='the recorder is built against the public Fast DDS, which loads no '
+                             'directory given with -idl: check that one is reported instead')
+    parser.add_argument('--no-idl-preprocessor', action='store_true',
+                        help='skip the -idl-include loading checks, which need the preprocessor '
+                             'Fast DDS runs (cpp, or cl on Windows) to be on PATH')
     args = parser.parse_args(argv)
 
     recorder = args.recorder
@@ -1084,7 +1123,8 @@ def main(argv=None):
         check_unions(checker, recorder, workdir)
         check_shape_capture(checker, recorder, workdir)
         check_remaining_fixtures(checker, recorder, workdir, args.quick)
-        check_idl_paths(checker, recorder, workdir)
+        check_idl_paths(checker, recorder, workdir, idl_directories=not args.no_idl_directories,
+                        idl_preprocessor=not args.no_idl_preprocessor)
         check_exit_status(checker, recorder, workdir)
     except Failure as failure:
         print('\nABORTED: %s' % failure, file=sys.stderr)

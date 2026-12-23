@@ -13,8 +13,10 @@ cannot depend on a recording.
 
 An assertion counts as backed by a recording when either of its operands mentions something that
 came out of one: a call to query(), one(), tables(), views(), indices(), packets(), errors() or
-exit_status(), or a name assigned from such a call, directly or through a comprehension.  A literal False is not an
-assertion but a report, reached only when a guard above it has already failed, so it is skipped.
+exit_status(), or a name assigned from such a call, directly or through a comprehension.  A local
+helper whose return value comes from one of those counts as one of them, so a call to it backs an
+assertion too.  A literal False is not an assertion but a report, reached only when a guard above
+it has already failed, so it is skipped.
 
 Names are tracked per function, not across the file.  Two functions may use the same variable
 name for unrelated things -- `missing` holds table names read from a database in one and file
@@ -54,6 +56,14 @@ class Tracker(ast.NodeVisitor):
 
     def __init__(self):
         self.observed = set()
+        # Functions defined in the scope that return something read back from a recording.
+        self.observed_functions = set()
+
+    def visit_FunctionDef(self, node):
+        self.generic_visit(node)
+        if any(isinstance(sub, ast.Return) and sub.value is not None
+               and self.uses_observed(sub.value) for sub in ast.walk(node)):
+            self.observed_functions.add(node.name)
 
     def visit_Assign(self, node):
         if self.uses_observed(node.value):
@@ -80,7 +90,8 @@ class Tracker(ast.NodeVisitor):
         for sub in ast.walk(node):
             if isinstance(sub, ast.Call):
                 function = sub.func
-                if isinstance(function, ast.Name) and function.id in OBSERVED_CALLS:
+                if isinstance(function, ast.Name) and (function.id in OBSERVED_CALLS
+                                                       or function.id in self.observed_functions):
                     return True
                 if isinstance(function, ast.Attribute) and function.attr in OBSERVED_CALLS:
                     return True
@@ -98,7 +109,7 @@ def track(tree):
     tracker = Tracker()
 
     while True:
-        before = len(tracker.observed)
+        before = len(tracker.observed) + len(tracker.observed_functions)
         tracker.visit(tree)
 
         # Comprehension and generator targets, which are expressions rather than statements.
@@ -108,7 +119,7 @@ def track(tree):
                     if tracker.uses_observed(generator.iter):
                         tracker.bind([generator.target])
 
-        if len(tracker.observed) == before:
+        if len(tracker.observed) + len(tracker.observed_functions) == before:
             return tracker
 
 
