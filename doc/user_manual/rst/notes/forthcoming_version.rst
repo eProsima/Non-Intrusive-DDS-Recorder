@@ -82,3 +82,12 @@ See :ref:`user_manual_mcap_output_contents`.
 LZ4 and Zstandard are new build dependencies, but only for the MCAP output, which the new ``MCAP_SUPPORT`` CMake
 option makes optional: it defaults to ``AUTO``, building the MCAP output when those libraries are available and
 leaving it out when they are not.
+
+``-idl`` now accepts **several IDL files and directories**.
+It may be repeated, and a directory loads every ``.idl`` file under it, however deep, when the recorder is built with
+*Fast DDS Pro*; the public *Fast DDS* cannot load directories.
+The new ``-idl-include`` argument gives the directories where the files they include are searched for, in order.
+Loading follows the rules of the *DDS Pipe* based tools: the first definition of a type wins, and a path or a type
+that cannot be loaded is reported and the rest are still used.
+Only a run where no data type at all could be loaded stops, as a file that did not parse used to.
+See :ref:`user_manual_usage_idl_paths`.

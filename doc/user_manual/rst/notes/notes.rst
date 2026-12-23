@@ -60,7 +60,7 @@ that speaks :term:`RTPS` over UDP/IPv4 is recorded, regardless of the vendor.
 
 The data types are a separate matter, and do not depend on the implementation either: |eddsrecorder| reads no type
 description from the wire at all.
-Supply the types with an :term:`IDL` file through the ``-idl`` argument, as described in
+Supply the types with :term:`IDL` files or directories through the ``-idl`` argument, as described in
 :ref:`user_manual_usage_idl_naming_policy`.
 
 Without one a capture is still recorded in full, since every sample is stored as its raw :term:`CDR` payload; it

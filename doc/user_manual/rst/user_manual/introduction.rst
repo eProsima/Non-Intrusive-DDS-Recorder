@@ -31,7 +31,7 @@ A run goes through four stages:
    data type that topic carries.
 
 #. **Type resolution.**
-   The data types themselves come from the :term:`IDL` file given with ``-idl``.
+   The data types themselves come from the :term:`IDL` files and directories given with ``-idl``.
    |eddsrecorder| reads no type description from the wire, so without that file the samples are still recorded, but
    with no description of their types.
 
